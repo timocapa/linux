@@ -245,10 +245,20 @@ struct q6afe_port_config {
 
 struct q6afe_port;
 
+typedef void (*q6afe_event_cb_t)(const void *payload, size_t payload_size,
+				 void *priv);
+
 struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id);
 int q6afe_port_start(struct q6afe_port *port);
 int q6afe_port_stop(struct q6afe_port *port);
 void q6afe_port_put(struct q6afe_port *port);
+int q6afe_port_set_vendor_param(struct q6afe_port *port, const void *data,
+				int param_id, int module_id, size_t size);
+int q6afe_port_set_event_handler(struct q6afe_port *port, u32 opcode,
+				 q6afe_event_cb_t callback, void *priv);
+void q6afe_port_clear_event_handler(struct q6afe_port *port);
+int q6afe_pseudo_port_start(struct q6afe_port *port, u16 pseudo_port_id);
+int q6afe_pseudo_port_stop(struct q6afe_port *port, u16 pseudo_port_id);
 int q6afe_get_port_id(int index);
 void q6afe_usb_port_prepare(struct q6afe_port *port,
 			    struct q6afe_usb_cfg *cfg);

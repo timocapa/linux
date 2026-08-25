@@ -80,6 +80,28 @@ config SND_SOC_QDSP6_CORE
 config SND_SOC_QDSP6_AFE
 	tristate
 
+config SND_SOC_QDSP6_ELLIPTIC
+	tristate "OnePlus Elliptic ultrasonic proximity"
+	depends on SND_SOC_QDSP6_AFE
+	depends on INPUT
+	depends on IIO
+	help
+	  Provide the AP-side transport for the Elliptic Labs ultrasonic
+	  proximity engine found in the ADSP firmware on OnePlus SM8150 phones.
+	  The driver sends the vendor AFE parameters and reports near/far events
+	  through the input subsystem. Audio routing for the speaker and microphone
+	  must also be described by the machine driver.
+
+config SND_SOC_QDSP6_HOSTLESS
+	tristate "Qualcomm QDSP6 hostless audio frontends"
+	depends on SND_SOC
+	help
+	  Provide declarative no-host frontends used to power QDSP6 backend DAIs
+	  without transferring PCM samples to or from application memory. These
+	  frontends let an audio DSP engine drive a physical capture or playback
+	  backend while userspace only controls the lifetime of the route. Select
+	  this for DSP features which provide their own audio samples.
+
 config SND_SOC_QDSP6_AFE_DAI
 	tristate
 

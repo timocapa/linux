@@ -17,6 +17,7 @@
 #include <dt-bindings/media/video-interfaces.h>
 #include <dt-bindings/sound/qcom,q6afe.h>
 #include <dt-bindings/sound/qcom,q6asm.h>
+#include <dt-bindings/sound/qcom,q6hostless.h>
 #include <dt-bindings/sound/qcom,wcd934x.h>
 #include <dt-bindings/usb/pd.h>
 #include "sm8150-oneplus-common.dtsi"
@@ -36,6 +37,11 @@
 	qcom,board-id = <8 0>;
 	oplus,dtsi_no = <19801>;
 	oplus,pcb_range = <0 55>;
+
+	q6hostless: q6hostless-dais {
+		compatible = "qcom,q6dsp-hostless-dais";
+		#sound-dai-cells = <1>;
+	};
 
 	memory@80000000 {
 		reg = <0 0x80000000 0 0x3bb00000>;
@@ -739,6 +745,12 @@
 	};
 };
 
+&q6afe {
+	elliptic_ultrasound: elliptic-ultrasound {
+		compatible = "oneplus,hotdog-elliptic-ultrasound";
+	};
+};
+
 &q6asmdai {
 	dai@0 {
 		reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
@@ -777,6 +789,22 @@
 
 		cpu {
 			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+		};
+	};
+
+	ultrasound-input-hostless-dai-link {
+		link-name = "SLIMBUS2_HOSTLESS Capture";
+
+		cpu {
+			sound-dai = <&q6hostless Q6_HOSTLESS_SLIMBUS_2>;
+		};
+	};
+
+	ultrasound-output-hostless-dai-link {
+		link-name = "Quaternary MI2S_RX Hostless Playback";
+
+		cpu {
+			sound-dai = <&q6hostless Q6_HOSTLESS_QUATERNARY_MI2S_RX>;
 		};
 	};
 
