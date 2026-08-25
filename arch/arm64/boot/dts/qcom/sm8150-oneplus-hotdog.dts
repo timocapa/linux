@@ -130,6 +130,13 @@
 	};
 
 	reserved-memory {
+		fastrpc_mem: fastrpc-shared-pool {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0 0x00000000 0 0xffffffff>;
+			size = <0 0x01000000>;
+			reusable;
+		};
+
 		/* Complete the stock-owned XBL/AOP interval. */
 		xbl_aop_gap: memory@85e40000 {
 			reg = <0 0x85e40000 0 0xc0000>;
@@ -707,6 +714,18 @@
 &remoteproc_mpss {
 	firmware-name = "qcom/sm8150/oneplus/hotdog/modem.mbn";
 	status = "okay";
+};
+
+&remoteproc_slpi {
+	firmware-name = "qcom/sm8150/oneplus/hotdog/slpi.mbn";
+	status = "okay";
+
+	glink-edge {
+		fastrpc {
+			memory-region = <&fastrpc_mem>;
+			qcom,vmids = <0x3 0x5 0x6>;
+		};
+	};
 };
 
 &q6afedai {
