@@ -15,6 +15,9 @@
 #include "sm8150-oneplus-common.dtsi"
 
 /delete-node/ &rmtfs_mem;
+/delete-node/ &tp_1v8_active;
+/delete-node/ &tp_irq_active;
+/delete-node/ &tp_rst_active;
 
 / {
 	model = "OnePlus 7T Pro";

@@ -18844,6 +18844,13 @@ S:	Maintained
 F:	Documentation/ABI/testing/sysfs-bus-platform-onboard-usb-dev
 F:	drivers/usb/misc/onboard_usb_dev.c
 
+ONEPLUS 7T PRO (HOTDOG) SUPPORT
+M:	Robin Snyders <robin@snyders.xyz>
+S:	Maintained
+F:	Documentation/devicetree/bindings/display/panel/samsung,oneplus-dsc.yaml
+F:	arch/arm64/boot/dts/qcom/sm8150-oneplus-hotdog.dts
+F:	drivers/gpu/drm/panel/panel-samsung-oneplus-dsc.c
+
 ONENAND FLASH DRIVER
 M:	Kyungmin Park <kyungmin.park@samsung.com>
 L:	linux-mtd@lists.infradead.org

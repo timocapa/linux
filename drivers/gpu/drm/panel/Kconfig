@@ -876,7 +876,8 @@ config DRM_PANEL_SAMSUNG_ONEPLUS_DSC
 	help
 	  Enable the 1440x3120 command-mode Samsung panel used by the
 	  OnePlus 7T Pro. The panel requires VESA DSC and two slices per
-	  DSI packet.
+	  DSI packet. Both stock 60 Hz and 90 Hz timings are exposed, with
+	  90 Hz selected as the preferred mode.
 
 config DRM_PANEL_SEIKO_43WVF1G
 	tristate "Seiko 43WVF1G panel"

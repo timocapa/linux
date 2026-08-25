@@ -22,6 +22,10 @@ properties:
   interrupts:
     maxItems: 1
 
+  reset-gpios:
+    maxItems: 1
+    description: Active-low hardware reset line
+
   avdd-supply: true
   vdd-supply: true
 

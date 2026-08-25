@@ -1072,6 +1072,11 @@ properties:
           - const: qcom,sm8150
 
       - items:
+          - const: oneplus,hotdog
+          - const: oneplus,oneplus7
+          - const: qcom,sm8150
+
+      - items:
           - enum:
               - qcom,qrb5165-rb5
               - qcom,sm8250-hdk
