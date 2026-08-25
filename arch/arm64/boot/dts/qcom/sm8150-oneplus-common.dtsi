@@ -298,7 +298,7 @@
 		vdd-rgb-supply = <&vreg_bob>;
 
 		vreg_bob: bob {
-			regulator-min-microvolt = <3008000>;
+			regulator-min-microvolt = <3300000>;
 			regulator-max-microvolt = <4000000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_AUTO>;
 			regulator-allow-bypass;
@@ -397,10 +397,25 @@
 		vdd-l2-supply = <&vreg_s8c_1p3>;
 		vdd-l5-l6-supply = <&vreg_bob>;
 
+		vreg_l1f_1p1: ldo1 {
+			regulator-min-microvolt = <1104000>;
+			regulator-max-microvolt = <1104000>;
+		};
+
 		vreg_l2f_1p2: ldo2 {
 			regulator-min-microvolt = <1200000>;
 			regulator-max-microvolt = <1200000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l3f_1p05: ldo3 {
+			regulator-min-microvolt = <1056000>;
+			regulator-max-microvolt = <1056000>;
+		};
+
+		vreg_l4f_1p05: ldo4 {
+			regulator-min-microvolt = <1056000>;
+			regulator-max-microvolt = <1056000>;
 		};
 
 		vreg_l5f_2p85: ldo5 {
