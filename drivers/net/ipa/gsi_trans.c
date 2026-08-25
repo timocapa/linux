@@ -79,6 +79,13 @@ struct gsi_tre {
 };
 
 /* gsi_tre->flags mask values (in CPU byte order) */
+/* How long to wait for a committed transaction to complete.  Command channel
+ * transactions finish in microseconds; this only has to be generous enough to
+ * never expire on a working device, because the alternative is a wait that
+ * never ends.  GSI_CMD_TIMEOUT in gsi.c bounds the generic commands similarly.
+ */
+#define GSI_TRANS_TIMEOUT	1000	/* milliseconds */
+
 #define TRE_FLAGS_CHAIN_FMASK	GENMASK(0, 0)
 #define TRE_FLAGS_IEOT_FMASK	GENMASK(9, 9)
 #define TRE_FLAGS_BEI_FMASK	GENMASK(10, 10)
@@ -619,7 +626,22 @@ void gsi_trans_commit_wait(struct gsi_trans *trans)
 
 	__gsi_trans_commit(trans, true);
 
-	wait_for_completion(&trans->completion);
+	/* Every caller of this is a command channel operation, and some of
+	 * them run from the modem's SSR notifier chain while holding the
+	 * remote processor lock. Waiting there without a bound is fatal: if
+	 * the transaction never completes, the modem can never be restarted
+	 * and any driver unregistering an SSR notifier blocks behind it.
+	 *
+	 * Timing out is safe. We hold a reference of our own here, and the
+	 * GSI completion path holds the one it took when the transaction was
+	 * committed, so dropping ours below never frees a transaction the
+	 * hardware may still complete later.
+	 */
+	if (!wait_for_completion_timeout(&trans->completion,
+					 msecs_to_jiffies(GSI_TRANS_TIMEOUT)))
+		dev_err(trans->gsi->dev,
+			"channel %u: transaction did not complete in %ums\n",
+			trans->channel_id, GSI_TRANS_TIMEOUT);
 
 out_trans_free:
 	gsi_trans_free(trans);

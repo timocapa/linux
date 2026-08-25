@@ -75,6 +75,7 @@ struct qcom_pas {
 	struct device *proxy_pds[3];
 
 	int proxy_pd_count;
+	bool proxy_pds_held;
 
 	const char *dtb_firmware_name;
 	int pas_id;
@@ -164,6 +165,8 @@ static int qcom_pas_pds_enable(struct qcom_pas *pas, struct device **pds,
 		}
 	}
 
+	pas->proxy_pds_held = true;
+
 	return 0;
 
 unroll_pd_votes:
@@ -179,6 +182,11 @@ static void qcom_pas_pds_disable(struct qcom_pas *pas, struct device **pds,
 				 size_t pd_count)
 {
 	int i;
+
+	if (!pas->proxy_pds_held)
+		return;
+
+	pas->proxy_pds_held = false;
 
 	for (i = 0; i < pd_count; i++) {
 		dev_pm_genpd_set_performance_state(pds[i], 0);
@@ -373,7 +381,8 @@ static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
 		regulator_disable(pas->cx_supply);
 	clk_disable_unprepare(pas->aggre2_clk);
 	clk_disable_unprepare(pas->xo);
-	qcom_pas_pds_disable(pas, pas->proxy_pds, pas->proxy_pd_count);
+
+	/* Keep proxy power domains voted until the remote processor stops. */
 }
 
 static int qcom_pas_stop(struct rproc *rproc)
@@ -402,6 +411,7 @@ static int qcom_pas_stop(struct rproc *rproc)
 	handover = qcom_q6v5_unprepare(&pas->q6v5);
 	if (handover)
 		qcom_pas_handover(&pas->q6v5);
+	qcom_pas_pds_disable(pas, pas->proxy_pds, pas->proxy_pd_count);
 
 	if (pas->smem_host_id)
 		ret = qcom_smem_bust_hwspin_lock_by_host(pas->smem_host_id);

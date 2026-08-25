@@ -202,6 +202,10 @@ void gsi_trans_commit(struct gsi_trans *trans, bool ring_db);
  * gsi_trans_commit_wait() - Commit a GSI transaction and wait for it
  *			     to complete
  * @trans:	Transaction to commit
+ *
+ * The wait is bounded.  If the transaction does not complete in time an error
+ * is logged and the caller continues; callers run from contexts, such as the
+ * modem's SSR notifier chain, where blocking forever wedges the system.
  */
 void gsi_trans_commit_wait(struct gsi_trans *trans);
 

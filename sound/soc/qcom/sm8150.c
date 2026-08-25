@@ -22,6 +22,7 @@
 #define SLIM_MAX_TX_PORTS 16
 #define SLIM_MAX_RX_PORTS 13
 #define WCD934X_DEFAULT_MCLK_RATE	9600000
+#define QUAT_MI2S_BCLK_RATE	3072000
 
 struct sm8150_snd_data {
 	struct snd_soc_jack jack;
@@ -47,6 +48,7 @@ static const struct {
 static int sm8150_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 				     struct snd_pcm_hw_params *params)
 {
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct snd_interval *rate = hw_param_interval(params,
 					SNDRV_PCM_HW_PARAM_RATE);
 	struct snd_interval *channels = hw_param_interval(params,
@@ -54,9 +56,17 @@ static int sm8150_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
 
 	rate->min = rate->max = 48000;
-	channels->min = channels->max = 2;
 	snd_mask_none(fmt);
-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S24_LE);
+	if (cpu_dai->id >= SLIMBUS_0_TX &&
+	    cpu_dai->id <= SLIMBUS_6_TX && (cpu_dai->id & 1)) {
+		channels->min = 1;
+		channels->max = 1;
+		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
+	} else {
+		channels->min = 2;
+		channels->max = 2;
+		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S24_LE);
+	}
 
 	return 0;
 }
@@ -200,12 +210,16 @@ static int sm8150_snd_hw_params(struct snd_pcm_substream *substream,
 	int ret = 0;
 
 	switch (cpu_dai->id) {
+	case QUATERNARY_MI2S_RX:
+		break;
 	case QUATERNARY_TDM_RX_0:
 	case QUATERNARY_TDM_TX_0:
 		ret = sm8150_tdm_snd_hw_params(substream, params);
 		break;
 	case SLIMBUS_0_RX...SLIMBUS_6_TX:
 		ret = sm8150_slim_snd_hw_params(substream, params);
+		break;
+	case DISPLAY_PORT_RX:
 		break;
 	default:
 		pr_err("%s: invalid dai id 0x%x\n", __func__, cpu_dai->id);
@@ -260,8 +274,7 @@ static int sm8150_dai_init(struct snd_soc_pcm_runtime *rtd)
 
 	switch (cpu_dai->id) {
 	case SLIMBUS_0_RX...SLIMBUS_6_TX:
-		/* setting up wcd multiple times for slim port is redundant */
-		if (pdata->slim_port_setup || !link->no_pcm)
+		if (!link->no_pcm)
 			return 0;
 
 		for_each_rtd_codec_dais(rtd, i, codec_dai) {
@@ -276,6 +289,10 @@ static int sm8150_dai_init(struct snd_soc_pcm_runtime *rtd)
 			snd_soc_dai_set_sysclk(codec_dai, 0,
 					       WCD934X_DEFAULT_MCLK_RATE,
 					       SNDRV_PCM_STREAM_PLAYBACK);
+
+			/* the jack belongs to the component, not the link */
+			if (pdata->slim_port_setup)
+				continue;
 
 			rval = snd_soc_component_set_jack(codec_dai->component,
 							  &pdata->jack, NULL);
@@ -306,6 +323,13 @@ static int sm8150_snd_startup(struct snd_pcm_substream *substream)
 	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
 
 	switch (cpu_dai->id) {
+	case QUATERNARY_MI2S_RX:
+		snd_soc_dai_set_sysclk(cpu_dai,
+			Q6AFE_LPASS_CLK_ID_QUAD_MI2S_IBIT,
+			QUAT_MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
+		/* The external speaker amplifiers consume BCLK and frame sync. */
+		snd_soc_dai_set_fmt(cpu_dai, SND_SOC_DAIFMT_BP_FP);
+		break;
 	case QUATERNARY_TDM_RX_0:
 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_DSP_A;
 		if (++(data->quat_tdm_clk_count) == 1) {
@@ -317,6 +341,8 @@ static int sm8150_snd_startup(struct snd_pcm_substream *substream)
 		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
 		break;
 	case SLIMBUS_0_RX...SLIMBUS_6_TX:
+		break;
+	case DISPLAY_PORT_RX:
 		break;
 	default:
 		pr_err("%s: invalid dai id 0x%x\n", __func__, cpu_dai->id);
@@ -343,6 +369,8 @@ static void sm8150_snd_shutdown(struct snd_pcm_substream *substream)
 		break;
 	case SLIMBUS_0_RX...SLIMBUS_6_TX:
 	case QUATERNARY_MI2S_RX:
+		break;
+	case DISPLAY_PORT_RX:
 		break;
 	default:
 		pr_err("%s: invalid dai id 0x%x\n", __func__, cpu_dai->id);

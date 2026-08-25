@@ -2102,6 +2102,15 @@ config SND_SOC_TFA9872
 	depends on I2C
 	select REGMAP_I2C
 
+config SND_SOC_TFA9874
+	tristate "NXP TFA9874 speaker amplifier"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Enable the NXP TFA9874 speaker amplifiers used by the OnePlus 7T Pro.
+	  The codec programs the board's fixed TDM profile and keeps the output
+	  muted unless an active playback stream has stable clocks.
+
 config SND_SOC_TFA9879
 	tristate "NXP Semiconductors TFA9879 amplifier"
 	depends on I2C

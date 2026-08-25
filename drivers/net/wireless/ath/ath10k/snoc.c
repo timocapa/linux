@@ -1516,6 +1516,13 @@ static int ath10k_snoc_modem_notify(struct notifier_block *nb, unsigned long act
 
 	case QCOM_SSR_AFTER_SHUTDOWN:
 		ath10k_dbg(ar, ATH10K_DBG_SNOC, "received modem offline event\n");
+		/* The modem is down, so this is the one moment where the MSA
+		 * regions can be taken back safely. A crash does not reliably
+		 * produce the QMI service removal that normally reclaims them,
+		 * and leaving them assigned to MSS_MSA makes the next
+		 * assignment fail with -EINVAL, with WLAN down until reboot.
+		 */
+		ath10k_qmi_reclaim_msa(ar);
 		break;
 
 	default:
@@ -1823,6 +1830,17 @@ static int ath10k_snoc_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_qmi_deinit;
 
+	/* ath10k_snoc_hif_suspend() and its resume counterpart refuse to run
+	 * unless the device may wake the system, and nothing ever declares
+	 * that it can, so they always return -EPERM. WoWLAN is therefore
+	 * unusable however it is configured, and mac80211 falls back to
+	 * tearing the connection down on every suspend. The wake interrupt
+	 * those handlers arm is one of the copy engine interrupts requested
+	 * above, so the capability is real and only the declaration is
+	 * missing.
+	 */
+	device_init_wakeup(&pdev->dev, true);
+
 	ath10k_dbg(ar, ATH10K_DBG_SNOC, "snoc probe\n");
 
 	return 0;
@@ -1870,6 +1888,8 @@ static void ath10k_snoc_remove(struct platform_device *pdev)
 	struct ath10k_snoc *ar_snoc = ath10k_snoc_priv(ar);
 
 	ath10k_dbg(ar, ATH10K_DBG_SNOC, "snoc remove\n");
+
+	device_init_wakeup(&pdev->dev, false);
 
 	reinit_completion(&ar->driver_recovery);
 
