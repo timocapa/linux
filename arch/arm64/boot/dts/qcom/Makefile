@@ -278,6 +278,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-xiaomi-cepheus.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-xiaomi-nabu.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-hdk.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-oneplus-guacamole.dtb
+DTC_FLAGS_sm8150-oneplus-hotdog := -@
 dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-oneplus-hotdog.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm8150-oneplus-hotdogb.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-mtp.dtb
