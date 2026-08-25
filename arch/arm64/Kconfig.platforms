@@ -289,6 +289,15 @@ config ARCH_QCOM
 	help
 	  This enables support for the ARMv8 based Qualcomm chipsets.
 
+config ONEPLUS_HOTDOG_EARLY_BOOT
+	bool "OnePlus 7T Pro early boot compatibility"
+	depends on ARCH_QCOM
+	help
+	  Preserve the arm64 Image header and inherited APSS watchdog contract
+	  required when the OnePlus 7T Pro bootloader starts Linux directly.
+	  This is a board bring-up compatibility option and should only be enabled
+	  by kernels intended to boot on that device.
+
 config ARCH_REALTEK
 	bool "Realtek Platforms"
 	select RESET_CONTROLLER

@@ -60,8 +60,13 @@
 	 */
 	efi_signature_nop			// special NOP to identity as PE/COFF executable
 	b	primary_entry			// branch to kernel start, magic
+#ifdef CONFIG_ONEPLUS_HOTDOG_EARLY_BOOT
+	.quad	0x00080000			// load offset expected by the ABL handoff
+	.quad	0x01ad0000			// hardware-validated linked Image window
+#else
 	.quad	0				// Image load offset from start of RAM, little-endian
 	le64sym	_kernel_size_le			// Effective size of kernel image, little-endian
+#endif
 	le64sym	_kernel_flags_le		// Informative flags, little-endian
 	.quad	0				// reserved
 	.quad	0				// reserved
@@ -83,6 +88,21 @@
 	 *  x21        primary_entry() .. start_kernel()        FDT pointer passed at boot in x0
 	 */
 SYM_CODE_START(primary_entry)
+#ifdef CONFIG_ONEPLUS_HOTDOG_EARLY_BOOT
+	/* ABL can leave its APSS watchdog armed across the kernel handoff. */
+	mrs	x9, CurrentEL
+	cmp	x9, #CurrentEL_EL2
+	mrs	x10, sctlr_el1
+	b.ne	.Lhotdog_boot_state_ready
+	mrs	x10, sctlr_el2
+.Lhotdog_boot_state_ready:
+	tbnz	x10, #0, .Lhotdog_watchdog_done	// SCTLR_ELx.M
+	tbnz	x10, #2, .Lhotdog_watchdog_done	// SCTLR_ELx.C
+	movz	x9, #0x17c1, lsl #16		// APSS WDT: 0x17c10000
+	str	wzr, [x9, #0x08]		// WDT0_EN = 0
+	dsb	sy
+.Lhotdog_watchdog_done:
+#endif
 	bl	record_mmu_state
 	bl	preserve_boot_args
 
