@@ -33,6 +33,7 @@ struct csiphy_lane {
  * @clk:      clock lane configuration (only for D-PHY)
  */
 struct csiphy_lanes_cfg {
+	enum v4l2_mbus_type bus_type;
 	int num_data;
 	struct csiphy_lane *data;
 	struct csiphy_lane clk;
@@ -89,6 +90,8 @@ struct csiphy_subdev_resources {
 struct csiphy_device_regs {
 	const struct csiphy_lane_regs *lane_regs;
 	int lane_array_size;
+	const struct csiphy_lane_regs *cphy_lane_regs;
+	int cphy_lane_array_size;
 	u32 offset;
 };
 
