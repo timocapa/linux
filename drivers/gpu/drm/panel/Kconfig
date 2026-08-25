@@ -867,6 +867,17 @@ config DRM_PANEL_SAMSUNG_SOFEF00
 
 	  The panels are 2280x1080@60Hz and 2340x1080@60Hz respectively
 
+config DRM_PANEL_SAMSUNG_ONEPLUS_DSC
+	tristate "Samsung OnePlus 7T Pro DSC command mode panel"
+	depends on OF
+	depends on DRM_MIPI_DSI
+	depends on BACKLIGHT_CLASS_DEVICE
+	select DRM_DISPLAY_DSC_HELPER
+	help
+	  Enable the 1440x3120 command-mode Samsung panel used by the
+	  OnePlus 7T Pro. The panel requires VESA DSC and two slices per
+	  DSI packet.
+
 config DRM_PANEL_SEIKO_43WVF1G
 	tristate "Seiko 43WVF1G panel"
 	depends on OF

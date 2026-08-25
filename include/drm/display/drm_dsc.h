@@ -267,6 +267,12 @@ struct drm_dsc_config {
 	 * Offset adjustment for second line in Native 4:2:0 mode
 	 */
 	u16 second_line_offset_adj;
+	/**
+	 * @dsc_slice_per_pkt:
+	 * Number of DSC slices carried by one DSI packet. This transport detail
+	 * is not part of the DSC bitstream itself.
+	 */
+	u8 dsc_slice_per_pkt;
 };
 
 /**
