@@ -4248,6 +4248,22 @@
 			#interrupt-cells = <4>;
 		};
 
+		sram@146bf000 {
+			compatible = "qcom,sm8150-imem", "syscon", "simple-mfd";
+			reg = <0 0x146bf000 0 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges = <0 0 0x146bf000 0x1000>;
+
+			reboot-mode@65c {
+				compatible = "syscon-reboot-mode";
+				reg = <0x65c 0x4>;
+				offset = <0x65c>;
+				mode-bootloader = <0x77665500>;
+				mode-recovery = <0x77665502>;
+			};
+		};
+
 		apps_smmu: iommu@15000000 {
 			compatible = "qcom,sm8150-smmu-500", "qcom,smmu-500", "arm,mmu-500";
 			reg = <0 0x15000000 0 0x100000>;
