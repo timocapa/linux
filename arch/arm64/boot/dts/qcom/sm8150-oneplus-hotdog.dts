@@ -275,6 +275,11 @@
 	};
 };
 
+&qupv3_id_0 {
+	/delete-property/ iommus;
+	status = "okay";
+};
+
 &tlmm {
 	alert_slider_default: alert-slider-default-state {
 		pins = "gpio27", "gpio125", "gpio134";
