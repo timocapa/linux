@@ -5,7 +5,6 @@
 #include <linux/firmware.h>
 #include <linux/iio/events.h>
 #include <linux/iio/iio.h>
-#include <linux/input.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
@@ -51,7 +50,6 @@ struct q6elliptic_event {
 struct q6elliptic {
 	struct device *dev;
 	struct q6afe_port *afe_port;
-	struct input_dev *input;
 	struct iio_dev *iio;
 	/* Which IIO threshold directions a consumer asked to be told about. */
 	bool event_rising;
@@ -203,8 +201,6 @@ static void q6elliptic_event(const void *data, size_t data_size, void *priv)
 	/* OxygenOS uses zero for near and non-zero for far. */
 	near = event->payload[0] == 0;
 	WRITE_ONCE(elliptic->state, near ? 1 : 0);
-	input_event(elliptic->input, EV_MSC, MSC_RAW, near ? 1 : 0);
-	input_sync(elliptic->input);
 
 	/* IIO_UNMOD_EVENT_CODE does not parenthesise its parameters, so the
 	 * direction has to arrive as a single token or the ternary is torn
@@ -736,19 +732,6 @@ static int q6elliptic_probe(struct platform_device *pdev)
 	if (IS_ERR(elliptic->afe_port))
 		return dev_err_probe(&pdev->dev, PTR_ERR(elliptic->afe_port),
 				     "failed to acquire SLIMBUS_2_TX\n");
-
-	elliptic->input = devm_input_allocate_device(&pdev->dev);
-	if (!elliptic->input) {
-		ret = -ENOMEM;
-		goto put_port;
-	}
-	elliptic->input->name = "Elliptic ultrasonic proximity";
-	elliptic->input->id.bustype = BUS_HOST;
-	input_set_capability(elliptic->input, EV_MSC, MSC_RAW);
-
-	ret = input_register_device(elliptic->input);
-	if (ret)
-		goto put_port;
 
 	/* The private area holds a pointer rather than the structure itself so
 	 * that the existing devm allocation and its drvdata stay as they are. */
