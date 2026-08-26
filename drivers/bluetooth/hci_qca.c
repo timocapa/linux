@@ -2603,6 +2603,17 @@ static int __maybe_unused qca_suspend(struct device *dev)
 	u8 cmd;
 	u32 wait_timeout = 0;
 
+	/* If the controller never came up, hci_uart_open() never ran and
+	 * there is no in-band sleep to negotiate. QCA_IBS_DISABLED is set
+	 * while firmware downloads and cleared when one completes, so on a
+	 * controller that never completed setup it stays set forever and the
+	 * wait below always runs its full FW_DOWNLOAD_TIMEOUT_MS before
+	 * returning -ETIMEDOUT. That turns a dead Bluetooth controller into a
+	 * failed system suspend for the whole machine.
+	 */
+	if (!test_bit(HCI_UART_PROTO_READY, &hu->flags))
+		return 0;
+
 	set_bit(QCA_SUSPENDING, &qca->flags);
 
 	/* if BT SoC is running with default firmware then it does not
