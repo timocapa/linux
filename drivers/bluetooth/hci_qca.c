@@ -2208,8 +2208,18 @@ static void qca_power_shutdown(struct hci_uart *hu)
 	case QCA_WCN3990:
 	case QCA_WCN3991:
 	case QCA_WCN3998:
-		host_set_baudrate(hu, 2400);
-		qca_send_power_pulse(hu, false);
+		/* Both of these talk to the serdev port, and the port is only
+		 * open between hci_uart_open() and hci_uart_close().
+		 * ttyport_set_baudrate() dereferences the tty behind it
+		 * without checking, so a controller that never came up -- the
+		 * port never opened -- takes the baud rate change through a
+		 * NULL tty and oopses on driver removal. The rails still have
+		 * to come down either way.
+		 */
+		if (test_bit(HCI_UART_PROTO_READY, &hu->flags)) {
+			host_set_baudrate(hu, 2400);
+			qca_send_power_pulse(hu, false);
+		}
 		qca_regulator_disable(qcadev);
 		break;
 
