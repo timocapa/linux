@@ -52,6 +52,7 @@
 
 	aliases {
 		display0 = &framebuffer0;
+		hsuart0 = &uart13;
 	};
 
 	chosen {
