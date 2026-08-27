@@ -397,14 +397,32 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
 			dev_err(dai->dev, "fail to close AFE port (%d)\n", rc);
 			return rc;
 		}
+		/*
+		 * The port is down now. Say so, rather than relying on the
+		 * start further down to set the flag true again -- ports that
+		 * start from trigger() do not reach it, and would leave a
+		 * stopped port described as started.
+		 */
+		dai_data->is_port_started[dai->id] = false;
 	}
 
 	switch (dai->id) {
 	case HDMI_RX:
 	case DISPLAY_PORT_RX:
-		q6afe_hdmi_port_prepare(dai_data->port[dai->id],
-					&dai_data->port_config[dai->id].hdmi);
-		break;
+		/*
+		 * Do not start the port here. The sink is hdmi-codec, and it
+		 * only enables the controller's audio engine from its own
+		 * prepare -- which ASoC runs after every CPU DAI prepare,
+		 * because snd_soc_pcm_dai_prepare() walks CPU DAIs first.
+		 * Starting the AFE port at this point starts it into a sink
+		 * that is not listening yet, and the DSP simply never answers:
+		 *
+		 *   qcom-q6afe: AFE enable for port 0x6020 failed -110
+		 *
+		 * q6hdmi_trigger() starts it instead, which runs after both
+		 * prepares have completed.
+		 */
+		return 0;
 	case SLIMBUS_0_RX ... SLIMBUS_6_TX:
 		q6afe_slim_port_prepare(dai_data->port[dai->id],
 					&dai_data->port_config[dai->id].slim);
@@ -706,10 +724,72 @@ static const struct snd_soc_dai_ops q6afe_usb_ops = {
 	 */
 };
 
+/*
+ * HDMI and DisplayPort are the only ports whose sink is programmed by another
+ * driver during the codec prepare, so they are the only ones that cannot start
+ * from q6afe_dai_prepare(). See the comment there.
+ */
+static int q6hdmi_trigger(struct snd_pcm_substream *substream, int cmd,
+			  struct snd_soc_dai *dai)
+{
+	struct q6afe_dai_data *dai_data = dev_get_drvdata(dai->dev);
+	int rc;
+
+	switch (cmd) {
+	case SNDRV_PCM_TRIGGER_START:
+	case SNDRV_PCM_TRIGGER_RESUME:
+	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+		if (dai_data->is_port_started[dai->id])
+			return 0;
+
+		/*
+		 * Send the port configuration here rather than from prepare.
+		 * The controller's audio engine is only switched on by the
+		 * codec prepare, which runs after every CPU DAI prepare, so a
+		 * configuration sent from there describes a sink that is still
+		 * off. Configure and start together, once everything upstream
+		 * of the DSP is live.
+		 */
+		/*
+		 * Close the port before opening it. The DSP keeps state for
+		 * this port across a stream that Linux believes it released,
+		 * and starting on top of that state gets no answer at all --
+		 * not -EALREADY, which q6afe_port_start() knows how to
+		 * recover, but silence until the command times out. Waiting
+		 * for that timeout and retrying does work, but it costs
+		 * seconds, and a sound server gives up on the device long
+		 * before then: PipeWire reports "connection to the sound
+		 * device lost" and tears the node down.
+		 *
+		 * Stopping a port that is already stopped is cheap and
+		 * harmless, so do it unconditionally rather than reacting to
+		 * the failure.
+		 */
+		q6afe_port_stop(dai_data->port[dai->id]);
+
+		q6afe_hdmi_port_prepare(dai_data->port[dai->id],
+					&dai_data->port_config[dai->id].hdmi);
+
+		rc = q6afe_port_start(dai_data->port[dai->id]);
+		if (rc < 0) {
+			dev_err(dai->dev, "fail to start AFE port %x\n",
+				dai->id);
+			return rc;
+		}
+		dai_data->is_port_started[dai->id] = true;
+		break;
+	default:
+		break;
+	}
+
+	return 0;
+}
+
 static const struct snd_soc_dai_ops q6hdmi_ops = {
 	.probe			= msm_dai_q6_dai_probe,
 	.remove			= msm_dai_q6_dai_remove,
 	.prepare		= q6afe_dai_prepare,
+	.trigger		= q6hdmi_trigger,
 	.hw_params		= q6hdmi_hw_params,
 	.shutdown		= q6afe_dai_shutdown,
 };
