@@ -299,7 +299,20 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
 
 static const struct of_device_id tfa987x_of_match[] = {
 	{ .compatible = "nxp,tfa9872" },
-	{ .compatible = "nxp,tfa9874" },
+	/*
+	 * nxp,tfa9874 is deliberately not claimed here. sound/soc/codecs/
+	 * carries a dedicated tfa9874 driver, and two drivers matching one
+	 * compatible is a race the board cannot win: whichever binds first
+	 * takes the part. On a board with two of these amplifiers this one
+	 * won and then overwrote its own DAPM widgets --
+	 *
+	 *   tfa987x 2-0035: ASoC: sink widget PWUP overwritten
+	 *   tfa987x 2-0035: ASoC: sink widget Speaker overwritten
+	 *
+	 * -- because it registers the same widget names for each instance.
+	 * The speakers went silent. Claim it again once the widget names are
+	 * per-instance and the tfa9874 driver can retire.
+	 */
 	{ }
 };
 MODULE_DEVICE_TABLE(of, tfa987x_of_match);
