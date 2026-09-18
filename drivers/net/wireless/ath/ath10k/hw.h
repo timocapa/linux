@@ -639,6 +639,12 @@ struct ath10k_hw_params {
 	/* The hardware support multicast frame registrations */
 	bool mcast_frame_registration;
 
+	/* Firmware sends no HTT security indication for a pairwise key
+	 * removal (WMI_CIPHER_NONE install), so waiting for one would only
+	 * time out.
+	 */
+	bool no_pairwise_key_del_ind;
+
 	/* The firmware handles PMF for a peer that has the PMF peer flag,
 	 * although the firmware file does not advertise
 	 * ATH10K_FW_FEATURE_MFP_SUPPORT.
