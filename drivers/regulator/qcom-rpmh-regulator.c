@@ -152,6 +152,7 @@ struct rpmh_vreg_hw_data {
  *				wait for an ACK from RPMh before continuing even
  *				if it corresponds to a strictly lower power
  *				state (e.g. enabled --> disabled).
+ * @no_readback:		Use cached state on firmware without working reads.
  * @enabled:			Flag indicating if the regulator is enabled or
  *				not
  * @bypassed:			Boolean indicating if the regulator is in
@@ -167,6 +168,7 @@ struct rpmh_vreg {
 	struct regulator_desc		rdesc;
 	const struct rpmh_vreg_hw_data	*hw_data;
 	bool				always_wait_for_ack;
+	bool				no_readback;
 
 	int				enabled;
 	bool				bypassed;
@@ -276,7 +278,7 @@ static int rpmh_regulator_vrm_get_voltage_sel(struct regulator_dev *rdev)
 	struct rpmh_vreg *vreg = rdev_get_drvdata(rdev);
 	int ret, uV = 0;
 
-	if (vreg->voltage_selector < 0) {
+	if (vreg->voltage_selector < 0 && !vreg->no_readback) {
 		ret = _rpmh_regulator_vrm_get_voltage(rdev, &uV);
 		if (!ret && uV != 0)
 			vreg->voltage_selector = regulator_map_voltage_linear_range(rdev,
@@ -1953,10 +1955,16 @@ static int rpmh_regulator_probe(struct platform_device *pdev)
 		if (!vreg)
 			return -ENOMEM;
 
+		/* OOS 11 read requests time out and can stall later RPMh votes. */
+		vreg->no_readback = of_machine_is_compatible("oneplus,hotdog");
+
 		ret = rpmh_regulator_init_vreg(vreg, dev, node, pmic_id,
 						vreg_data);
 		if (ret < 0)
 			return ret;
+
+		if (vreg->no_readback)
+			continue;
 
 		ret = rpmh_regulator_determine_initial_mode(vreg);
 		if (ret < 0)
