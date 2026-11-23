@@ -1938,7 +1938,17 @@ static int rpmh_regulator_probe(struct platform_device *pdev)
 	const struct rpmh_vreg_init_data *vreg_data;
 	struct rpmh_vreg *vreg;
 	const char *pmic_id;
+	u32 project_id;
+	bool hotdog;
 	int ret;
+
+	/* ABL replaces the board compatible but retains its project number. */
+	hotdog = of_machine_is_compatible("oneplus,hotdog") ||
+		 (of_machine_is_compatible("qcom,sm8150") &&
+		  !of_property_read_u32(of_root, "oplus,dtsi_no", &project_id) &&
+		  project_id == 19801);
+	if (hotdog)
+		dev_info(dev, "Hotdog: using cached RPMh regulator state\n");
 
 	vreg_data = of_device_get_match_data(dev);
 	if (!vreg_data)
@@ -1956,7 +1966,7 @@ static int rpmh_regulator_probe(struct platform_device *pdev)
 			return -ENOMEM;
 
 		/* OOS 11 read requests time out and can stall later RPMh votes. */
-		vreg->no_readback = of_machine_is_compatible("oneplus,hotdog");
+		vreg->no_readback = hotdog;
 
 		ret = rpmh_regulator_init_vreg(vreg, dev, node, pmic_id,
 						vreg_data);
