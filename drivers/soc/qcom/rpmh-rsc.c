@@ -459,10 +459,14 @@ static irqreturn_t tcs_tx_done(int irq, void *p)
 			req->cmds[0].data = read_tcs_reg(drv, reg, i);
 		}
 
-		/* Clear AMC trigger & enable modes and
-		 * disable interrupt for this TCS
+		/*
+		 * On Hotdog, retain the 6.17 active-write completion sequence.
+		 * Read requests and borrowed wake TCSes still need cleanup here;
+		 * active writes clear the trigger before their next submission.
 		 */
-		__tcs_set_trigger(drv, i, false);
+		if (!drv->keep_active_trigger || req->is_read ||
+		    !drv->tcs[ACTIVE_TCS].num_tcs)
+			__tcs_set_trigger(drv, i, false);
 skip:
 		/* Reclaim the TCS */
 		write_tcs_reg(drv, drv->regs[RSC_DRV_CMD_ENABLE], i, 0);
@@ -1058,6 +1062,7 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 	int ret, irq;
 	u32 solver_config;
 	u32 rsc_id;
+	u32 project_id;
 
 	/*
 	 * Even though RPMh doesn't directly use cmd-db, all of its children
@@ -1071,6 +1076,13 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 	drv = devm_kzalloc(&pdev->dev, sizeof(*drv), GFP_KERNEL);
 	if (!drv)
 		return -ENOMEM;
+
+	drv->keep_active_trigger = of_machine_is_compatible("oneplus,hotdog") ||
+		(of_machine_is_compatible("qcom,sm8150") &&
+		 !of_property_read_u32(of_root, "oplus,dtsi_no", &project_id) &&
+		 project_id == 19801);
+	if (drv->keep_active_trigger)
+		dev_info(&pdev->dev, "Hotdog: using legacy RPMh write completion\n");
 
 	ret = of_property_read_u32(dn, "qcom,drv-id", &drv->id);
 	if (ret)

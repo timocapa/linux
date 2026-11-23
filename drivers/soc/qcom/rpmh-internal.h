@@ -116,6 +116,7 @@ struct rsc_ver {
  *                      slot
  * @client:             Handle to the DRV's client.
  * @dev:                RSC device.
+ * @keep_active_trigger: Keep the legacy active write completion sequence.
  */
 struct rsc_drv {
 	const char *name;
@@ -132,6 +133,7 @@ struct rsc_drv {
 	wait_queue_head_t tcs_wait;
 	struct rpmh_ctrlr client;
 	struct device *dev;
+	bool keep_active_trigger;
 	struct rsc_ver ver;
 	u32 *regs;
 };

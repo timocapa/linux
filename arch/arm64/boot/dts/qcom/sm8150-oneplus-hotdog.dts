@@ -182,6 +182,8 @@
 		ramoops: ramoops@a9800000 {
 			compatible = "ramoops";
 			reg = <0 0xa9800000 0 0x400000>;
+			/* Preserve the diagnostic rescue timer's shutdown dump. */
+			max-reason = <4>;
 			record-size = <0x40000>;
 			console-size = <0x1000>;
 			ftrace-size = <0x1000>;

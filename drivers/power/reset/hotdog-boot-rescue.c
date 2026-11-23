@@ -2,9 +2,11 @@
 /* Opt-in recovery for temporary Hotdog kernel bring-up. */
 #include <linux/init.h>
 #include <linux/jiffies.h>
+#include <linux/kmsg_dump.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/reboot.h>
+#include <linux/sched/debug.h>
 #include <linux/syscalls.h>
 #include <linux/timer.h>
 #include <linux/workqueue.h>
@@ -21,6 +23,7 @@ static struct timer_list emergency_timer;
 static void hotdog_force_restart(struct timer_list *timer)
 {
 	pr_emerg("hotdog rescue: shutdown stalled, forcing reset\n");
+	kmsg_dump_desc(KMSG_DUMP_EMERG, "Hotdog rescue shutdown stalled");
 	emergency_restart();
 }
 
@@ -33,6 +36,8 @@ static void hotdog_rescue_work(struct work_struct *work)
 
 	pr_emerg("hotdog rescue: deadline reached, requesting fastboot\n");
 	mod_timer(&emergency_timer, jiffies + 15 * HZ);
+	show_state_filter(TASK_UNINTERRUPTIBLE);
+	kmsg_dump_desc(KMSG_DUMP_SHUTDOWN, "Hotdog rescue deadline");
 	ksys_sync();
 	kernel_restart("bootloader");
 }
