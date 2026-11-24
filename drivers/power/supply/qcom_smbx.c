@@ -70,6 +70,9 @@ enum smb_generation {
 #define FLOAT_VOLTAGE_CFG				0x70
 #define FLOAT_VOLTAGE_SETTING_MASK			GENMASK(7, 0)
 
+#define SMB5_DCDC_CMD_OTG				0x140
+#define SMB5_OTG_EN_BIT				BIT(0)
+
 #define SMB2_FG_UPDATE_CFG_2_SEL			0x7D
 #define SMB2_SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT		BIT(2)
 #define SMB2_VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT		BIT(1)
@@ -90,6 +93,9 @@ enum smb_generation {
 #define CDP_CHARGER_BIT					BIT(2)
 #define OCP_CHARGER_BIT					BIT(1)
 #define SDP_CHARGER_BIT					BIT(0)
+
+#define USBIN_INT_RT_STS				0x310
+#define USBIN_PLUGIN_RT_STS_BIT			BIT(4)
 
 #define USBIN_CMD_IL					0x340
 #define USBIN_SUSPEND_BIT				BIT(0)
@@ -252,6 +258,7 @@ struct smb_chip {
 	enum smb_generation gen;
 	unsigned int icl_max_ua;
 	unsigned int icl_step_ua;
+	unsigned int usb_in_i_scale;
 
 	struct delayed_work status_change_work;
 	int cable_irq;
@@ -274,6 +281,7 @@ struct smb_match_data {
 	unsigned int fcc_step_ua;
 	unsigned int icl_max_ua;
 	unsigned int icl_step_ua;
+	unsigned int usb_in_i_scale;
 	const struct smb_init_register *init_seq;
 };
 
@@ -556,14 +564,32 @@ static void smb_status_change_work(struct work_struct *work)
 }
 
 static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
-			     int *val)
+			   int *val, bool *boost)
 {
-	int rc;
-	union power_supply_propval status;
+	unsigned int stat;
+	int rc, present;
 
-	rc = power_supply_get_property(chip->chg_psy, POWER_SUPPLY_PROP_STATUS,
-				       &status);
-	if (rc < 0 || status.intval != POWER_SUPPLY_STATUS_CHARGING) {
+	*boost = false;
+	if (chip->gen == SMB5) {
+		rc = regmap_read(chip->regmap, chip->base + SMB5_DCDC_CMD_OTG,
+				 &stat);
+		if (rc < 0)
+			return rc;
+		*boost = stat & SMB5_OTG_EN_BIT;
+
+		rc = regmap_read(chip->regmap, chip->base + USBIN_INT_RT_STS,
+				 &stat);
+		if (rc < 0)
+			return rc;
+		present = *boost || (stat & USBIN_PLUGIN_RT_STS_BIT);
+	} else {
+		rc = smb_get_prop_usb_online(chip, &present);
+		if (rc < 0)
+			return rc;
+	}
+
+	/* USB can power the system even when battery charging has stopped. */
+	if (!present) {
 		*val = 0;
 		return 0;
 	}
@@ -659,6 +685,8 @@ static int smb_get_property(struct power_supply *psy,
 			     union power_supply_propval *val)
 {
 	struct smb_chip *chip = power_supply_get_drvdata(psy);
+	bool boost;
+	int rc;
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_MANUFACTURER:
@@ -671,12 +699,18 @@ static int smb_get_property(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
 		return smb_get_current_limit(chip, &val->intval);
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
-		return smb_get_iio_chan(chip, chip->usb_in_i_chan,
-					 &val->intval);
+		rc = smb_get_iio_chan(chip, chip->usb_in_i_chan,
+				      &val->intval, &boost);
+		if (rc < 0 || !chip->usb_in_i_scale)
+			return rc;
+		/* PM8150B senses 0.2 V/A in buck mode, 0.4 V/A in boost. */
+		val->intval = DIV_ROUND_CLOSEST(val->intval * chip->usb_in_i_scale,
+					      boost ? 2 : 1);
+		return 0;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
 		/* The ADC's processed value already includes the channel prescale. */
 		return smb_get_iio_chan(chip, chip->usb_in_v_chan,
-					 &val->intval);
+					 &val->intval, &boost);
 	case POWER_SUPPLY_PROP_ONLINE:
 		return smb_get_prop_usb_online(chip, &val->intval);
 	case POWER_SUPPLY_PROP_STATUS:
@@ -993,6 +1027,7 @@ static const struct smb_match_data pm8150b_match_data = {
 	.fcc_step_ua = 50000,
 	.icl_max_ua = 5000000,
 	.icl_step_ua = 50000,
+	.usb_in_i_scale = 5,
 };
 
 static const struct smb_match_data pm7250b_match_data = {
@@ -1122,6 +1157,7 @@ static int smb_probe(struct platform_device *pdev)
 	chip->gen = match_data->gen;
 	chip->icl_max_ua = match_data->icl_max_ua;
 	chip->icl_step_ua = match_data->icl_step_ua;
+	chip->usb_in_i_scale = match_data->usb_in_i_scale;
 
 	dev_info(chip->dev, "Generation %s\n", chip->gen == SMB2 ? "SMB2" : "SMB5");
 
