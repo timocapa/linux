@@ -594,9 +594,12 @@ static int venus_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_of_depopulate;
 
-	ret = venus_enumerate_codecs(core, VIDC_SESSION_TYPE_ENC);
-	if (ret)
-		goto err_of_depopulate;
+	/* The Hotdog trial has no secure encoder context. */
+	if (!IS_IRIS1(core)) {
+		ret = venus_enumerate_codecs(core, VIDC_SESSION_TYPE_ENC);
+		if (ret)
+			goto err_of_depopulate;
+	}
 
 	ret = pm_runtime_put_sync(dev);
 	if (ret) {
@@ -1309,7 +1312,7 @@ static const struct venus_resources sm8150_res = {
 	.cp_nonpixel_size = 0x24800000,
 	.fwname = "qcom/sm8150/venus.mbn",
 	.dec_nodename = "video-decoder",
-	.enc_nodename = "video-encoder",
+	.enc_nodename = NULL,
 };
 
 static const struct of_device_id venus_dt_match[] = {
