@@ -32,6 +32,12 @@
 
 	chosen { };
 
+	qup_virt: interconnect-qup-virt {
+		compatible = "qcom,sm8150-qup-virt";
+		#interconnect-cells = <2>;
+		qcom,bcm-voters = <&apps_bcm_voter>;
+	};
+
 	clocks {
 		xo_board: xo-board {
 			compatible = "fixed-clock";
