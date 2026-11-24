@@ -15,6 +15,7 @@
 #include <linux/kernel.h>
 #include <linux/minmax.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/platform_device.h>
 #include <linux/pm_wakeirq.h>
 #include <linux/of.h>
@@ -241,6 +242,7 @@ struct smb_init_register {
  * @regmap:		Register map
  * @batt_info:		Battery data from DT
  * @initial_charge_enable: Charging enable state before hardware setup
+ * @charge_lock: Serializes charging and input-suspend policy changes
  * @status_change_work: Worker to handle plug/unplug events
  * @cable_irq:		USB plugin IRQ
  * @wakeup_enabled:	If the cable IRQ will cause a wakeup
@@ -255,6 +257,7 @@ struct smb_chip {
 	struct regmap *regmap;
 	struct power_supply_battery_info *batt_info;
 	u8 initial_charge_enable;
+	struct mutex charge_lock;
 	enum smb_generation gen;
 	unsigned int icl_max_ua;
 	unsigned int icl_step_ua;
@@ -296,7 +299,78 @@ static enum power_supply_property smb_properties[] = {
 	POWER_SUPPLY_PROP_HEALTH,
 	POWER_SUPPLY_PROP_ONLINE,
 	POWER_SUPPLY_PROP_USB_TYPE,
+	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
 };
+
+static int smb_get_charge_behaviour(struct smb_chip *chip, int *value)
+{
+	unsigned int charging, input;
+	int ret;
+
+	guard(mutex)(&chip->charge_lock);
+	ret = regmap_read(chip->regmap, chip->base + USBIN_CMD_IL, &input);
+	if (ret)
+		return ret;
+	ret = regmap_read(chip->regmap, chip->base + CHARGING_ENABLE_CMD, &charging);
+	if (ret)
+		return ret;
+
+	if (input & USBIN_SUSPEND_BIT)
+		*value = POWER_SUPPLY_CHARGE_BEHAVIOUR_FORCE_DISCHARGE;
+	else if (charging & CHARGING_ENABLE_CMD_BIT)
+		*value = POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
+	else
+		*value = POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE;
+
+	return 0;
+}
+
+static int smb_set_charge_behaviour(struct smb_chip *chip, int value)
+{
+	unsigned int old_charging, old_input, charging, input;
+	int ret;
+
+	switch (value) {
+	case POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO:
+		charging = CHARGING_ENABLE_CMD_BIT;
+		input = 0;
+		break;
+	case POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE:
+		charging = 0;
+		input = 0;
+		break;
+	case POWER_SUPPLY_CHARGE_BEHAVIOUR_FORCE_DISCHARGE:
+		charging = 0;
+		input = USBIN_SUSPEND_BIT;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	guard(mutex)(&chip->charge_lock);
+	ret = regmap_read(chip->regmap, chip->base + CHARGING_ENABLE_CMD, &old_charging);
+	if (ret)
+		return ret;
+	ret = regmap_read(chip->regmap, chip->base + USBIN_CMD_IL, &old_input);
+	if (ret)
+		return ret;
+
+	/* Stop charging before suspending input; retain Type-C and USB data. */
+	ret = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+				 CHARGING_ENABLE_CMD_BIT, charging);
+	if (ret)
+		return ret;
+	ret = regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
+				 USBIN_SUSPEND_BIT, input);
+	if (ret) {
+		regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
+				   USBIN_SUSPEND_BIT, old_input);
+		regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+				   CHARGING_ENABLE_CMD_BIT, old_charging);
+	}
+
+	return ret;
+}
 
 static int smb_get_prop_usb_online(struct smb_chip *chip, int *val)
 {
@@ -719,6 +793,8 @@ static int smb_get_property(struct power_supply *psy,
 		return smb_get_prop_health(chip, &val->intval);
 	case POWER_SUPPLY_PROP_USB_TYPE:
 		return smb_apsd_get_charger_type(chip, &val->intval);
+	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+		return smb_get_charge_behaviour(chip, &val->intval);
 	default:
 		dev_err(chip->dev, "invalid property: %d\n", psp);
 		return -EINVAL;
@@ -730,11 +806,20 @@ static int smb_set_property(struct power_supply *psy,
 			     const union power_supply_propval *val)
 {
 	struct smb_chip *chip = power_supply_get_drvdata(psy);
+	int ret;
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_STATUS:
-		return regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
-					  USBIN_SUSPEND_BIT, !val->intval);
+		mutex_lock(&chip->charge_lock);
+		ret = regmap_update_bits(chip->regmap, chip->base + USBIN_CMD_IL,
+					 USBIN_SUSPEND_BIT, !val->intval);
+		mutex_unlock(&chip->charge_lock);
+		return ret;
+	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+		ret = smb_set_charge_behaviour(chip, val->intval);
+		if (!ret)
+			power_supply_changed(psy);
+		return ret;
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
 		return smb_set_current_limit(chip, val->intval);
@@ -748,6 +833,7 @@ static int smb_property_is_writable(struct power_supply *psy,
 				     enum power_supply_property psp)
 {
 	switch (psp) {
+	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
 	case POWER_SUPPLY_PROP_STATUS:
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
@@ -810,6 +896,9 @@ static irqreturn_t smb_handle_wdog_bark(int irq, void *data)
 static const struct power_supply_desc smb_psy_desc = {
 	.name = "SMB2_charger",
 	.type = POWER_SUPPLY_TYPE_USB,
+	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
+			    BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE) |
+			    BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_FORCE_DISCHARGE),
 	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_SDP) |
 		     BIT(POWER_SUPPLY_USB_TYPE_CDP) |
 		     BIT(POWER_SUPPLY_USB_TYPE_DCP) |
@@ -1115,6 +1204,7 @@ static int smb_probe(struct platform_device *pdev)
 
 	chip->dev = &pdev->dev;
 	chip->name = pdev->name;
+	mutex_init(&chip->charge_lock);
 
 	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!chip->regmap)
