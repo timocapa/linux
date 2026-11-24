@@ -350,6 +350,7 @@ static u32 vfe_src_pad_code(struct vfe_line *line, u32 sink_code,
 	case CAMSS_8280XP:
 	case CAMSS_8300:
 	case CAMSS_845:
+	case CAMSS_8150:
 	case CAMSS_8550:
 	case CAMSS_8650:
 	case CAMSS_8775P:
@@ -785,8 +786,9 @@ static void vfe_buf_flush_pending(struct vfe_output *output,
 	struct camss_buffer *t;
 
 	list_for_each_entry_safe(buf, t, &output->pending_bufs, queue) {
-		vb2_buffer_done(&buf->vb.vb2_buf, state);
 		list_del(&buf->queue);
+		if (buf->vb.vb2_buf.state == VB2_BUF_STATE_ACTIVE)
+			vb2_buffer_done(&buf->vb.vb2_buf, state);
 	}
 }
 
@@ -1179,6 +1181,9 @@ int vfe_flush_buffers(struct camss_video *vid,
 	struct vfe_line *line = container_of(vid, struct vfe_line, video_out);
 	struct vfe_device *vfe = to_vfe(line);
 	struct vfe_output *output;
+	struct camss_buffer *buf0;
+	struct camss_buffer *buf1;
+	struct camss_buffer *last;
 	unsigned long flags;
 
 	output = &line->output;
@@ -1187,16 +1192,22 @@ int vfe_flush_buffers(struct camss_video *vid,
 
 	vfe_buf_flush_pending(output, state);
 
-	if (output->buf[0])
-		vb2_buffer_done(&output->buf[0]->vb.vb2_buf, state);
+	buf0 = output->buf[0];
+	buf1 = output->buf[1];
+	last = output->last_buffer;
+	output->buf[0] = NULL;
+	output->buf[1] = NULL;
+	output->last_buffer = NULL;
+	output->gen2.active_num = 0;
 
-	if (output->buf[1])
-		vb2_buffer_done(&output->buf[1]->vb.vb2_buf, state);
-
-	if (output->last_buffer) {
-		vb2_buffer_done(&output->last_buffer->vb.vb2_buf, state);
-		output->last_buffer = NULL;
-	}
+	if (buf0 && buf0->vb.vb2_buf.state == VB2_BUF_STATE_ACTIVE)
+		vb2_buffer_done(&buf0->vb.vb2_buf, state);
+	if (buf1 && buf1 != buf0 &&
+	    buf1->vb.vb2_buf.state == VB2_BUF_STATE_ACTIVE)
+		vb2_buffer_done(&buf1->vb.vb2_buf, state);
+	if (last && last != buf0 && last != buf1 &&
+	    last->vb.vb2_buf.state == VB2_BUF_STATE_ACTIVE)
+		vb2_buffer_done(&last->vb.vb2_buf, state);
 
 	spin_unlock_irqrestore(&vfe->output_lock, flags);
 
@@ -2006,6 +2017,7 @@ static int vfe_bpl_align_rdi(struct vfe_device *vfe)
 	case CAMSS_8280XP:
 	case CAMSS_8300:
 	case CAMSS_845:
+	case CAMSS_8150:
 	case CAMSS_8550:
 	case CAMSS_8650:
 	case CAMSS_8775P:

@@ -73,6 +73,7 @@ struct s5k3m5_reg_list {
 struct s5k3m5_mode {
 	u32 width;			/* Frame width in pixels */
 	u32 height;			/* Frame height in pixels */
+	struct v4l2_rect crop;		/* Analogue crop before binning */
 	u32 hts;			/* Horizontal timing size */
 	u32 vts;			/* Default vertical timing size */
 	u32 exposure;			/* Default exposure value */
@@ -694,6 +695,7 @@ static const struct s5k3m5_mode s5k3m5_supported_modes[] = {
 	{
 		.width = 4208,
 		.height = 3120,
+		.crop = { 0, 0, 4208, 3120 },
 		.hts = 4848,
 		.vts = 3314,
 		.exposure = 256,
@@ -705,6 +707,7 @@ static const struct s5k3m5_mode s5k3m5_supported_modes[] = {
 	{
 		.width = 2104,
 		.height = 1184,
+		.crop = { 0, 376, 4208, 2368 },
 		.hts = 4928,
 		.vts = 1624,
 		.exposure = 256,
@@ -1047,12 +1050,13 @@ static int s5k3m5_get_selection(struct v4l2_subdev *sd,
 		return -EINVAL;
 
 	switch (sel->target) {
-	case V4L2_SEL_TGT_CROP:
+	case V4L2_SEL_TGT_NATIVE_SIZE:
 	case V4L2_SEL_TGT_CROP_BOUNDS:
-		sel->r.left = 0;
-		sel->r.top = 0;
-		sel->r.width = s5k3m5->mode->width;
-		sel->r.height = s5k3m5->mode->width;
+	case V4L2_SEL_TGT_CROP_DEFAULT:
+		sel->r = (struct v4l2_rect) { 0, 0, 4208, 3120 };
+		return 0;
+	case V4L2_SEL_TGT_CROP:
+		sel->r = s5k3m5->mode->crop;
 		return 0;
 	default:
 		return -EINVAL;
@@ -1230,7 +1234,7 @@ static int s5k3m5_probe(struct i2c_client *client)
 		return dev_err_probe(s5k3m5->dev, PTR_ERR(s5k3m5->regmap),
 				     "failed to init CCI\n");
 
-	s5k3m5->mclk = devm_v4l2_sensor_clk_get(s5k3m5->dev, NULL);
+	s5k3m5->mclk = devm_clk_get(s5k3m5->dev, NULL);
 	if (IS_ERR(s5k3m5->mclk))
 		return dev_err_probe(s5k3m5->dev, PTR_ERR(s5k3m5->mclk),
 				     "failed to get MCLK clock\n");

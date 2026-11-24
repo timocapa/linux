@@ -2,6 +2,14 @@
 
 comment "Qualcomm media platform drivers"
 
+config VIDEO_QCOM_HOTDOG_POPUP
+	tristate "OnePlus hotdog pop-up camera motor"
+	depends on IIO && GPIOLIB && PM_GENERIC_DOMAINS_OF && PWM
+	help
+	  Enable the Hall-bounded driver for the OnePlus 7T Pro pop-up front
+	  camera stepper motor. It exposes a generic power domain so camera
+	  sensor runtime PM opens and closes the mechanism automatically.
+
 source "drivers/media/platform/qcom/camss/Kconfig"
 source "drivers/media/platform/qcom/iris/Kconfig"
 source "drivers/media/platform/qcom/venus/Kconfig"

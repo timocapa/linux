@@ -515,6 +515,13 @@ static void geni_i2c_tx_msg_cleanup(struct geni_i2c_dev *gi2c,
 	}
 }
 
+/*
+ * Diagnostic: SE-DMA wedges this SM8150 serial engine on transfers of 32
+ * bytes and above, which is exactly where the driver switches away from
+ * FIFO. Raise the threshold so every transfer stays in FIFO mode.
+ */
+#define GENI_I2C_DMA_THRESHOLD	65536
+
 static int geni_i2c_rx_one_msg(struct geni_i2c_dev *gi2c, struct i2c_msg *msg,
 				u32 m_param)
 {
@@ -525,7 +532,7 @@ static int geni_i2c_rx_one_msg(struct geni_i2c_dev *gi2c, struct i2c_msg *msg,
 	size_t len = msg->len;
 	struct i2c_msg *cur;
 
-	dma_buf = gi2c->no_dma ? NULL : i2c_get_dma_safe_msg_buf(msg, 32);
+	dma_buf = gi2c->no_dma ? NULL : i2c_get_dma_safe_msg_buf(msg, GENI_I2C_DMA_THRESHOLD);
 	if (dma_buf)
 		geni_se_select_mode(se, GENI_SE_DMA);
 	else
@@ -564,7 +571,7 @@ static int geni_i2c_tx_one_msg(struct geni_i2c_dev *gi2c, struct i2c_msg *msg,
 	size_t len = msg->len;
 	struct i2c_msg *cur;
 
-	dma_buf = gi2c->no_dma ? NULL : i2c_get_dma_safe_msg_buf(msg, 32);
+	dma_buf = gi2c->no_dma ? NULL : i2c_get_dma_safe_msg_buf(msg, GENI_I2C_DMA_THRESHOLD);
 	if (dma_buf)
 		geni_se_select_mode(se, GENI_SE_DMA);
 	else

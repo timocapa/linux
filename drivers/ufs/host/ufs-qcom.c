@@ -8,6 +8,7 @@
 #include <linux/cleanup.h>
 #include <linux/delay.h>
 #include <linux/devfreq.h>
+#include <linux/dma-mapping.h>
 #include <linux/gpio/consumer.h>
 #include <linux/interconnect.h>
 #include <linux/module.h>
@@ -2910,6 +2911,22 @@ static int ufs_qcom_tx_eqtr_notify(struct ufs_hba *hba,
 	return ret;
 }
 
+static int ufs_qcom_set_dma_mask(struct ufs_hba *hba)
+{
+	/*
+	 * SM8150 hardware testing showed that request-list allocations above
+	 * 4 GiB can remain unconsumed even behind a translated Apps SMMU domain.
+	 */
+	if (of_device_is_compatible(hba->dev->of_node, "qcom,sm8150-ufshc"))
+		return dma_set_mask_and_coherent(hba->dev, DMA_BIT_MASK(32));
+
+	if (hba->capabilities & MASK_64_ADDRESSING_SUPPORT &&
+	    !dma_set_mask_and_coherent(hba->dev, DMA_BIT_MASK(64)))
+		return 0;
+
+	return dma_set_mask_and_coherent(hba->dev, DMA_BIT_MASK(32));
+}
+
 /*
  * struct ufs_hba_qcom_vops - UFS QCOM specific variant operations
  *
@@ -2918,6 +2935,7 @@ static int ufs_qcom_tx_eqtr_notify(struct ufs_hba *hba,
  */
 static const struct ufs_hba_variant_ops ufs_hba_qcom_vops = {
 	.name                   = "qcom",
+	.set_dma_mask		= ufs_qcom_set_dma_mask,
 	.init                   = ufs_qcom_init,
 	.exit                   = ufs_qcom_exit,
 	.get_ufs_hci_version	= ufs_qcom_get_ufs_hci_version,

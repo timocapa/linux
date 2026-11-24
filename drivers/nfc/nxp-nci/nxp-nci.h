@@ -53,6 +53,7 @@ struct nxp_nci_info {
 	struct nci_dev *ndev;
 	void *phy_id;
 	struct device *pdev;
+	const char *config_name;
 
 	enum nxp_nci_mode mode;
 

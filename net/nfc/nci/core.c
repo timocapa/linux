@@ -873,6 +873,9 @@ static int nci_start_poll(struct nfc_dev *nfc_dev,
 	rc = nci_request(ndev, nci_rf_discover_req, &param,
 			 msecs_to_jiffies(NCI_RF_DISC_TIMEOUT));
 
+	pr_info("NCI discover: im=0x%x tm=0x%x rc=%d\n",
+		param.im_protocols, param.tm_protocols, rc);
+
 	if (!rc)
 		ndev->poll_prots = im_protocols;
 

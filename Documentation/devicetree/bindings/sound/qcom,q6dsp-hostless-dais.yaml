@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/qcom,q6dsp-hostless-dais.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Qualcomm QDSP6 hostless frontend DAIs
+
+maintainers:
+  - Robin Snyders <robin@snyders.xyz>
+
+properties:
+  compatible:
+    const: qcom,q6dsp-hostless-dais
+
+  '#sound-dai-cells':
+    const: 1
+
+required:
+  - compatible
+  - '#sound-dai-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    hostless-dais {
+        compatible = "qcom,q6dsp-hostless-dais";
+        #sound-dai-cells = <1>;
+    };

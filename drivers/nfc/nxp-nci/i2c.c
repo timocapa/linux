@@ -19,6 +19,7 @@
 #include <linux/irq.h>
 #include <linux/module.h>
 #include <linux/nfc.h>
+#include <linux/clk.h>
 #include <linux/gpio/consumer.h>
 #include <linux/unaligned.h>
 
@@ -35,6 +36,7 @@ struct nxp_nci_i2c_phy {
 	struct nci_dev *ndev;
 
 	struct gpio_desc *gpiod_en;
+	struct clk *clk;
 	struct gpio_desc *gpiod_fw;
 
 	int hard_fault; /*
@@ -52,8 +54,13 @@ static int nxp_nci_i2c_set_mode(void *phy_id,
 	gpiod_set_value_cansleep(phy->gpiod_en, (mode != NXP_NCI_MODE_COLD) ? 1 : 0);
 	usleep_range(10000, 15000);
 
-	if (mode == NXP_NCI_MODE_COLD)
-		phy->hard_fault = 0;
+	/*
+	 * Any mode change restarts the transport, so a fault latched from a
+	 * previous attempt must not survive it. Clearing this only on the way
+	 * into cold mode left a single marginal read ending the session for
+	 * good, with every later interrupt dropped.
+	 */
+	phy->hard_fault = 0;
 
 	return 0;
 }
@@ -222,9 +229,18 @@ static irqreturn_t nxp_nci_i2c_irq_thread_fn(int irq, void *phy_id)
 		r = nxp_nci_i2c_fw_read(phy, &skb);
 		break;
 	case NXP_NCI_MODE_COLD:
-		r = -EREMOTEIO;
-		break;
+		/*
+		 * The controller can assert its interrupt before the driver
+		 * has left cold mode. That is not a transport failure and
+		 * must not poison the phy: drop the frame and wait.
+		 */
+		goto exit_irq_handled;
 	}
+
+	if (r < 0)
+		dev_info(&client->dev,
+			 "bring-up: irq read r=%d mode=%d hard_fault=%d\n",
+			 r, info->mode, phy->hard_fault);
 
 	if (r == -EREMOTEIO) {
 		phy->hard_fault = r;
@@ -307,6 +323,17 @@ static int nxp_nci_i2c_probe(struct i2c_client *client)
 		nfc_err(dev, "Failed to get FW gpio\n");
 		return PTR_ERR(phy->gpiod_fw);
 	}
+
+	/*
+	 * Boards that do not fit the controller with its own crystal feed it a
+	 * reference from the platform instead. The digital side runs off an
+	 * internal oscillator either way, so a missing reference is invisible
+	 * over NCI and only shows up as a carrier that never appears.
+	 */
+	phy->clk = devm_clk_get_optional_enabled(dev, NULL);
+	if (IS_ERR(phy->clk))
+		return dev_err_probe(dev, PTR_ERR(phy->clk),
+				     "Failed to get reference clock\n");
 
 	r = nxp_nci_probe(phy, &client->dev, &i2c_phy_ops,
 			  NXP_NCI_I2C_MAX_PAYLOAD, &phy->ndev);

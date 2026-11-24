@@ -25,6 +25,7 @@
 #include "q6routing.h"
 
 #define DRV_NAME "q6routing-component"
+#define Q6ROUTING_ULTRASOUND_SESSION MAX_SESSIONS
 
 #define Q6ROUTING_RX_MIXERS(id)						\
 	SOC_SINGLE_EXT("MultiMedia1", id,				\
@@ -368,7 +369,7 @@ struct session_data {
 };
 
 struct msm_routing_data {
-	struct session_data sessions[MAX_SESSIONS];
+	struct session_data sessions[MAX_SESSIONS + 1];
 	struct session_data port_data[AFE_MAX_PORTS];
 	struct device *dev;
 	struct mutex lock;
@@ -558,7 +559,11 @@ static const struct snd_kcontrol_new secondary_mi2s_rx_mixer_controls[] = {
 	Q6ROUTING_RX_MIXERS(SECONDARY_MI2S_RX) };
 
 static const struct snd_kcontrol_new quaternary_mi2s_rx_mixer_controls[] = {
-	Q6ROUTING_RX_MIXERS(QUATERNARY_MI2S_RX) };
+	Q6ROUTING_RX_MIXERS(QUATERNARY_MI2S_RX)
+	SOC_SINGLE_EXT("Ultrasound", QUATERNARY_MI2S_RX,
+		       Q6ROUTING_ULTRASOUND_SESSION, 1, 0,
+		       msm_routing_get_audio_mixer,
+		       msm_routing_put_audio_mixer) };
 
 static const struct snd_kcontrol_new quinary_mi2s_rx_mixer_controls[] = {
 	Q6ROUTING_RX_MIXERS(QUINARY_MI2S_RX) };
@@ -1026,6 +1031,8 @@ static const struct snd_soc_dapm_widget msm_qdsp6_widgets[] = {
 };
 
 static const struct snd_soc_dapm_route intercon[] = {
+	{"QUAT_MI2S_RX Audio Mixer", "Ultrasound", "QUAT_MI2S_DL_HL"},
+	{"SLIM2_UL_HL", NULL, "SLIMBUS_2_TX"},
 	Q6ROUTING_RX_DAPM_ROUTE("HDMI Mixer", "HDMI_RX"),
 	Q6ROUTING_RX_DAPM_ROUTE("DISPLAY_PORT_RX Audio Mixer",
 				"DISPLAY_PORT_RX"),
@@ -1171,7 +1178,7 @@ static int msm_routing_probe(struct snd_soc_component *c)
 {
 	int i;
 
-	for (i = 0; i < MAX_SESSIONS; i++) {
+	for (i = 0; i <= MAX_SESSIONS; i++) {
 		routing_data->sessions[i].port_id = -1;
 		routing_data->sessions[i].fedai_id = -1;
 	}

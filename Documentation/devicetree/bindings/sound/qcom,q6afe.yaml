@@ -29,6 +29,10 @@ properties:
     unevaluatedProperties: false
     description: Qualcomm DSP audio ports
 
+  elliptic-ultrasound:
+    $ref: /schemas/sound/oneplus,hotdog-elliptic-ultrasound.yaml#
+    description: OnePlus Elliptic ultrasonic proximity transport
+
   usbd:
     type: object
     $ref: /schemas/sound/qcom,q6usb.yaml#

@@ -101,6 +101,19 @@ config INPUT_ARIZONA_HAPTICS
 	  To compile this driver as a module, choose M here: the
 	  module will be called arizona-haptics.
 
+config INPUT_AW8697_HAPTICS
+	tristate "Awinic AW8697 haptics support"
+	depends on I2C
+	select INPUT_FF_MEMLESS
+	select REGMAP_I2C
+	help
+	  Say Y to enable support for the Awinic AW8697 LRA haptics
+	  controller. The device is exposed through the input force-feedback
+	  interface with rumble intensity control.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called aw8697-haptics.
+
 config INPUT_ATC260X_ONKEY
 	tristate "Actions Semi ATC260x PMIC ONKEY"
 	depends on MFD_ATC260X

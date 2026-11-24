@@ -1,0 +1,1430 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * OnePlus 7T Pro (hotdog / HD191x) minimal mainline foundation.
+ *
+ * Keep this first migration stage limited to contracts required for direct
+ * boot, storage, USB recovery, display, GPU and input. The complete 6.16
+ * bring-up remains the oracle for later subsystem ports.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/clock/qcom,rpmh.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/leds/common.h>
+#include <dt-bindings/media/video-interfaces.h>
+#include <dt-bindings/sound/qcom,q6afe.h>
+#include <dt-bindings/sound/qcom,q6asm.h>
+#include <dt-bindings/sound/qcom,q6hostless.h>
+#include <dt-bindings/sound/qcom,wcd934x.h>
+#include <dt-bindings/usb/pd.h>
+#include "sm8150-oneplus-common.dtsi"
+#include "sm8150-wcd9340.dtsi"
+
+/* This board reserves rmtfs elsewhere: see memory@fc201000 below. */
+/delete-node/ &rmtfs_mem;
+
+/* Touch pinctrl from the common tree that nothing on this board references. */
+/delete-node/ &tp_1v8_active;
+/delete-node/ &tp_irq_active;
+/delete-node/ &tp_rst_active;
+
+/ {
+	model = "OnePlus 7T Pro";
+	compatible = "oneplus,hotdog", "oneplus,oneplus7", "qcom,sm8150";
+	chassis-type = "handset";
+
+	qcom,msm-id = <339 0x20000>;
+	qcom,board-id = <8 0>;
+	oplus,dtsi_no = <19801>;
+	oplus,pcb_range = <0 55>;
+
+	q6hostless: q6hostless-dais {
+		compatible = "qcom,q6dsp-hostless-dais";
+		#sound-dai-cells = <1>;
+	};
+
+	memory@80000000 {
+		reg = <0 0x80000000 0 0x3bb00000>;
+	};
+
+	aliases {
+		display0 = &framebuffer0;
+		hsuart0 = &uart13;
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		stdout-path = "display0";
+
+		framebuffer0: framebuffer@9c000000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0x9c000000 0 (1440 * 3120 * 4)>;
+			width = <1440>;
+			height = <3120>;
+			stride = <(1440 * 4)>;
+			format = "a8r8g8b8";
+			status = "okay";
+		};
+	};
+
+	battery: battery {
+		compatible = "simple-battery";
+		device-chemistry = "lithium-ion-polymer";
+		charge-full-design-microamp-hours = <4085000>;
+		voltage-min-design-microvolt = <3300000>;
+		voltage-max-design-microvolt = <4420000>;
+		constant-charge-current-max-microamp = <1500000>;
+		constant-charge-voltage-max-microvolt = <4400000>;
+		charge-term-current-microamp = <310000>;
+	};
+
+	alert-slider {
+		compatible = "gpio-keys";
+		label = "Alert slider";
+		pinctrl-names = "default";
+		pinctrl-0 = <&alert_slider_default>;
+
+		switch-top {
+			label = "Silent";
+			gpios = <&tlmm 125 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_ABS>;
+			linux,code = <ABS_SND_PROFILE>;
+			linux,input-value = <SND_PROFILE_SILENT>;
+			linux,can-disable;
+			debounce-interval = <15>;
+		};
+
+		switch-middle {
+			label = "Vibrate";
+			gpios = <&tlmm 134 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_ABS>;
+			linux,code = <ABS_SND_PROFILE>;
+			linux,input-value = <SND_PROFILE_VIBRATE>;
+			linux,can-disable;
+			debounce-interval = <15>;
+		};
+
+		switch-bottom {
+			label = "Ring";
+			gpios = <&tlmm 27 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_ABS>;
+			linux,code = <ABS_SND_PROFILE>;
+			linux,input-value = <SND_PROFILE_RING>;
+			linux,can-disable;
+			debounce-interval = <15>;
+		};
+	};
+
+	camera_popup: camera-popup {
+		compatible = "oneplus,hotdog-popup-motor";
+		#power-domain-cells = <0>;
+		boost-enable-gpios = <&pm8150b_gpios 12 GPIO_ACTIVE_HIGH>;
+		direction-gpios = <&pm8150l_gpios 11 GPIO_ACTIVE_HIGH>;
+		mode1-gpios = <&pm8150l_gpios 8 GPIO_ACTIVE_HIGH>;
+		sleep-gpios = <&pm8150_gpios 10 GPIO_ACTIVE_HIGH>;
+		step-gpios = <&pm8150l_gpios 10 GPIO_ACTIVE_HIGH>;
+		pwms = <&pm8150l_lpg 4 105000>;
+		pwm-names = "step";
+		io-channels = <&hall_up>, <&hall_down>;
+		io-channel-names = "hall-up", "hall-down";
+		pinctrl-names = "gpio", "pwm";
+		pinctrl-0 = <&motor_sleep_default>, <&motor_mode1_default>,
+			    <&motor_direction_default>, <&motor_step_default>,
+			    <&motor_mode0_high_z>, <&motor_boost_default>;
+		pinctrl-1 = <&motor_step_pwm>;
+	};
+
+	reserved-memory {
+		fastrpc_mem: fastrpc-shared-pool {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0 0x00000000 0 0xffffffff>;
+			size = <0 0x01000000>;
+			reusable;
+		};
+
+		/* Complete the stock-owned XBL/AOP interval. */
+		xbl_aop_gap: memory@85e40000 {
+			reg = <0 0x85e40000 0 0xc0000>;
+			no-map;
+		};
+
+		stock_removed_gap: memory@89b00000 {
+			reg = <0 0x89b00000 0 0x200000>;
+			no-map;
+		};
+
+		hotdog_removed_gap: memory@89d00000 {
+			reg = <0 0x89d00000 0 0x1a00000>;
+			no-map;
+		};
+
+		stock_cdsp_gap: memory@99517000 {
+			reg = <0 0x99517000 0 0xe9000>;
+			no-map;
+		};
+
+		cont_splash_region: memory@9c000000 {
+			reg = <0 0x9c000000 0 0x2400000>;
+			no-map;
+		};
+
+		cdsp_sec_regions: memory@a4c00000 {
+			compatible = "removed-dma-pool";
+			reg = <0 0xa4c00000 0 0x3c00000>;
+			no-map;
+		};
+
+		ramoops: ramoops@a9800000 {
+			compatible = "ramoops";
+			reg = <0 0xa9800000 0 0x400000>;
+			record-size = <0x40000>;
+			console-size = <0x1000>;
+			ftrace-size = <0x1000>;
+			pmsg-size = <0x1000>;
+			ecc-size = <0>;
+		};
+
+		param_mem: memory@ac200000 {
+			reg = <0 0xac200000 0 0x100000>;
+			no-map;
+		};
+
+		mtp_mem: memory@ac300000 {
+			reg = <0 0xac300000 0 0xb00000>;
+			no-map;
+		};
+
+		rmtfs_mem: memory@fc201000 {
+			compatible = "qcom,rmtfs-mem";
+			reg = <0 0xfc201000 0 0x200000>;
+			no-map;
+			qcom,client-id = <1>;
+			qcom,vmid = <15>;
+		};
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&volume_up_state>, <&volume_down_state>;
+
+		key-volume-up {
+			label = "Volume Up";
+			gpios = <&pm8150_gpios 6 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEUP>;
+			wakeup-source;
+			debounce-interval = <15>;
+		};
+
+		key-volume-down {
+			label = "Volume Down";
+			gpios = <&pm8150_gpios 7 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEDOWN>;
+			wakeup-source;
+			debounce-interval = <15>;
+		};
+	};
+
+	panel_avdd_1p8: panel-avdd-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "panel_avdd_1p8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&tlmm 130 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-names = "default";
+		pinctrl-0 = <&panel_avdd_default>;
+	};
+
+	/* Symbol retained for the validated HD1913 bootloader overlay contract. */
+	ufs_phy_gdsc: ufs-phy-gdsc-supply {
+		compatible = "regulator-fixed";
+		regulator-name = "ufs-phy-gdsc-bridge";
+		regulator-min-microvolt = <1>;
+		regulator-max-microvolt = <1>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	__symbols__ {
+		ufsphy_mem = "/soc@0/phy@1d87000";
+		ufshc_mem = "/soc@0/ufshc@1d84000";
+		pm8150_l5 = "/soc@0/rsc@18200000/pm8150-rpmh-regulators/ldo5";
+		pm8150l_l3 = "/soc@0/rsc@18200000/pm8150l-rpmh-regulators/ldo3";
+		pm8150_l10 = "/soc@0/rsc@18200000/pm8150-rpmh-regulators/ldo10";
+		pm8150_l9 = "/soc@0/rsc@18200000/pm8150-rpmh-regulators/ldo9";
+		pm8150_s4 = "/pm8150-s4";
+		pm8150l_s8 = "/soc@0/rsc@18200000/pm8150l-rpmh-regulators/smps8";
+	};
+};
+
+&adsp_mem {
+	reg = <0 0x8be00000 0 0x1e00000>;
+};
+
+&mpss_mem {
+	reg = <0 0x8dc00000 0 0xa000000>;
+};
+
+&venus_mem {
+	reg = <0 0x97c00000 0 0x500000>;
+};
+
+&slpi_mem {
+	reg = <0 0x98100000 0 0x1400000>;
+};
+
+&ipa_fw_mem {
+	reg = <0 0x99500000 0 0x10000>;
+};
+
+&ipa_gsi_mem {
+	reg = <0 0x99510000 0 0x5000>;
+};
+
+&gpu_mem {
+	reg = <0 0x99515000 0 0x2000>;
+};
+
+&spss_mem {
+	reg = <0 0x99600000 0 0x100000>;
+};
+
+&cdsp_mem {
+	reg = <0 0x99700000 0 0x1400000>;
+};
+
+&pm8150_gpios {
+	motor_sleep_default: motor-sleep-default-state {
+		pins = "gpio10";
+		function = "normal";
+		power-source = <0>;
+		output-low;
+		input-disable;
+	};
+
+	volume_up_state: volume-up-state {
+		pins = "gpio6";
+		function = "normal";
+		input-enable;
+		bias-pull-up;
+		power-source = <1>;
+	};
+
+	volume_down_state: volume-down-state {
+		pins = "gpio7";
+		function = "normal";
+		input-enable;
+		bias-pull-up;
+		power-source = <1>;
+	};
+};
+
+&pm8150b_gpios {
+	motor_mode0_high_z: motor-mode0-high-z-state {
+		pins = "gpio5";
+		function = "normal";
+		power-source = <0>;
+		bias-high-impedance;
+	};
+
+	motor_boost_default: motor-boost-default-state {
+		pins = "gpio12";
+		function = "normal";
+		power-source = <0>;
+		output-high;
+		input-disable;
+	};
+};
+
+&pm8150l_lpg {
+	status = "okay";
+};
+
+&pm8150l_gpios {
+	cam0_custom2_default: cam0-custom2-default-state {
+		pins = "gpio1";
+		function = "normal";
+		power-source = <0>;
+		output-low;
+		input-disable;
+	};
+
+	motor_mode1_default: motor-mode1-default-state {
+		pins = "gpio8";
+		function = "normal";
+		power-source = <0>;
+		output-low;
+		input-disable;
+	};
+
+	motor_step_default: motor-step-default-state {
+		pins = "gpio10";
+		function = "normal";
+		power-source = <0>;
+		output-low;
+		input-disable;
+	};
+
+	motor_step_pwm: motor-step-pwm-state {
+		pins = "gpio10";
+		function = "func1";
+		power-source = <0>;
+		bias-disable;
+	};
+
+	motor_direction_default: motor-direction-default-state {
+		pins = "gpio11";
+		function = "normal";
+		power-source = <0>;
+		output-low;
+		input-disable;
+	};
+};
+
+&qupv3_id_0 {
+	/*
+	 * Temporary Apps SMMU bypass. The correct fix is to repair the SMMU
+	 * description and the client stream IDs; until then the QUP masters
+	 * translate through no domain. Removing this without that work gives
+	 * translation faults and loses the buses behind it.
+	 */
+	/delete-property/ iommus;
+	status = "okay";
+};
+
+&qupv3_id_1 {
+	/* Same temporary Apps SMMU bypass as qupv3_id_0. */
+	/delete-property/ iommus;
+};
+
+&tlmm {
+	alert_slider_default: alert-slider-default-state {
+		pins = "gpio27", "gpio125", "gpio134";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	nfc_default: nfc-default-state {
+		irq-pins {
+			pins = "gpio47";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+
+		enable-pins {
+			pins = "gpio41", "gpio48";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+
+		clk-req-pins {
+			pins = "gpio113";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+	};
+
+	fsa_usbc_ana_en: fsa-usbc-ana-en-state {
+		pins = "gpio100";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	cam0_vana_default: cam0-vana-default-state {
+		pins = "gpio11";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam0_custom1_default: cam0-custom1-default-state {
+		pins = "gpio29";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam0_reset_default: cam0-reset-default-state {
+		pins = "gpio30";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam0_vaf_default: cam0-vaf-default-state {
+		pins = "gpio25";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam1_vaf_default: cam1-vaf-default-state {
+		pins = "gpio35";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam1_vana_default: cam1-vana-default-state {
+		pins = "gpio148";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mclk0_default: cam-mclk0-default-state {
+		pins = "gpio13";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mclk1_default: cam-mclk1-default-state {
+		pins = "gpio14";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mclk2_default: cam-mclk2-default-state {
+		pins = "gpio15";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_mclk3_default: cam-mclk3-default-state {
+		pins = "gpio16";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	quat_mi2s_active: quat-mi2s-active-state {
+		pins = "gpio137", "gpio138";
+		function = "qua_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+		output-high;
+	};
+
+	quat_mi2s_sd0_active: quat-mi2s-sd0-active-state {
+		pins = "gpio139";
+		function = "qua_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	quat_mi2s_sd1_active: quat-mi2s-sd1-active-state {
+		pins = "gpio140";
+		function = "qua_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	qup_uart13_sleep: qup-uart13-sleep-state {
+		cts-pins {
+			pins = "gpio43";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		rts-pins {
+			pins = "gpio44";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+
+		tx-pins {
+			pins = "gpio45";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+
+		rx-pins {
+			pins = "gpio46";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	panel_avdd_default: panel-avdd-default-state {
+		pins = "gpio130";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	panel_te_default: panel-te-default-state {
+		pins = "gpio8";
+		function = "mdp_vsync";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	ts_reset_default: ts-reset-default-state {
+		pins = "gpio54";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	ts_int_default: ts-int-default-state {
+		pins = "gpio122";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+&qupv3_id_2 {
+	status = "okay";
+};
+
+&i2c1 {
+	/*
+	 * GPI DMA removed. Why is not recorded anywhere in this tree; it
+	 * predates the notes and no evidence document explains it. Treat it
+	 * as unexplained debt rather than a decision, and measure before
+	 * removing it.
+	 */
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+	clock-frequency = <100000>;
+	status = "okay";
+
+	hall_up: magnetometer@c {
+		compatible = "magnachip,mxm1120";
+		reg = <0x0c>;
+		#io-channel-cells = <0>;
+		label = "camera-popup-up";
+		vdd-supply = <&vreg_l7c_3p0>;
+		vio-supply = <&vreg_l8c_1p8>;
+	};
+
+	hall_down: magnetometer@d {
+		compatible = "magnachip,mxm1120";
+		reg = <0x0d>;
+		#io-channel-cells = <0>;
+		label = "camera-popup-down";
+		vdd-supply = <&vreg_l7c_3p0>;
+		vio-supply = <&vreg_l8c_1p8>;
+	};
+};
+
+&gpi_dma2 {
+	status = "okay";
+};
+
+&i2c7 {
+	/*
+	 * GPI DMA removed. Why is not recorded anywhere in this tree; it
+	 * predates the notes and no evidence document explains it. Treat it
+	 * as unexplained debt rather than a decision, and measure before
+	 * removing it.
+	 */
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	haptics@5a {
+		compatible = "awinic,aw8697";
+		reg = <0x5a>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <24 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&tlmm 116 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&i2c8 {
+	/*
+	 * GPI DMA removed. Why is not recorded anywhere in this tree; it
+	 * predates the notes and no evidence document explains it. Treat it
+	 * as unexplained debt rather than a decision, and measure before
+	 * removing it.
+	 */
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+	clock-frequency = <100000>;
+	status = "okay";
+
+	fuel-gauge@55 {
+		compatible = "ti,bq27411";
+		reg = <0x55>;
+	};
+};
+
+&i2c9 {
+	clock-frequency = <100000>;
+	status = "okay";
+
+	nfc@28 {
+		compatible = "nxp,pn553", "nxp,nxp-nci-i2c";
+		reg = <0x28>;
+		firmware-name = "nxp/pn553-hotdog.nci";
+		interrupt-parent = <&tlmm>;
+		interrupts = <47 IRQ_TYPE_LEVEL_HIGH>;
+		enable-gpios = <&tlmm 41 GPIO_ACTIVE_HIGH>;
+		firmware-gpios = <&tlmm 48 GPIO_ACTIVE_HIGH>;
+		clocks = <&rpmhcc RPMH_LN_BB_CLK3>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&nfc_default>;
+	};
+};
+
+&i2c4 {
+	/*
+	 * GPI DMA removed. Why is not recorded anywhere in this tree; it
+	 * predates the notes and no evidence document explains it. Treat it
+	 * as unexplained debt rather than a decision, and measure before
+	 * removing it.
+	 */
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+	clock-frequency = <100000>;
+	status = "okay";
+
+	speaker_top: audio-codec@34 {
+		compatible = "nxp,tfa9874";
+		reg = <0x34>;
+		#sound-dai-cells = <0>;
+	};
+
+	speaker_bottom: audio-codec@35 {
+		compatible = "nxp,tfa9874";
+		reg = <0x35>;
+		#sound-dai-cells = <0>;
+	};
+
+	typec-mux@42 {
+		compatible = "fcs,fsa4480";
+		reg = <0x42>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&fsa_usbc_ana_en>;
+		mode-switch;
+		orientation-switch;
+
+		port {
+			fsa4480_sbu_mux: endpoint {
+				remote-endpoint = <&pm8150b_sbu_mux_in>;
+			};
+		};
+	};
+};
+
+&i2c17 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	touchscreen@48 {
+		compatible = "samsung,s6sy761";
+		reg = <0x48>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <122 IRQ_TYPE_LEVEL_LOW>;
+		vdd-supply = <&touch_vdd_1v8>;
+		avdd-supply = <&vreg_l17a_3p0>;
+		reset-gpios = <&tlmm 54 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ts_reset_default>, <&ts_int_default>;
+	};
+};
+
+&remoteproc_adsp {
+	firmware-name = "qcom/sm8150/oneplus/hotdog/adsp.mbn";
+	status = "okay";
+};
+
+&remoteproc_mpss {
+	firmware-name = "qcom/sm8150/oneplus/hotdog/modem.mbn";
+	status = "okay";
+};
+
+&remoteproc_slpi {
+	firmware-name = "qcom/sm8150/oneplus/hotdog/slpi.mbn";
+	status = "okay";
+
+	glink-edge {
+		fastrpc {
+			memory-region = <&fastrpc_mem>;
+			qcom,vmids = <0x3 0x5 0x6>;
+		};
+	};
+};
+
+&q6afedai {
+	dai@7 {
+		reg = <SLIMBUS_2_TX>;
+	};
+
+	dai@22 {
+		reg = <QUATERNARY_MI2S_RX>;
+		qcom,sd-lines = <1>;
+	};
+};
+
+&q6afe {
+	elliptic_ultrasound: elliptic-ultrasound {
+		compatible = "oneplus,hotdog-elliptic-ultrasound";
+	};
+};
+
+&q6asmdai {
+	dai@0 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
+	};
+
+	dai@1 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
+	};
+};
+
+&sound {
+	compatible = "qcom,sm8150-sndcard";
+	model = "OnePlus 7T Pro";
+	pinctrl-names = "default";
+	pinctrl-0 = <&quat_mi2s_active>, <&quat_mi2s_sd0_active>,
+		    <&quat_mi2s_sd1_active>;
+	status = "okay";
+
+	audio-routing = "RX_BIAS", "MCLK",
+			"AMIC1", "MIC BIAS1",
+			"AMIC2", "MIC BIAS2",
+			"AMIC3", "MIC BIAS4",
+			"AMIC4", "MIC BIAS1",
+			"AMIC5", "MIC BIAS1";
+
+	mm1-dai-link {
+		link-name = "MultiMedia1";
+
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
+		};
+	};
+
+	mm2-dai-link {
+		link-name = "MultiMedia2";
+
+		cpu {
+			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>;
+		};
+	};
+
+	ultrasound-input-hostless-dai-link {
+		link-name = "SLIMBUS2_HOSTLESS Capture";
+
+		cpu {
+			sound-dai = <&q6hostless Q6_HOSTLESS_SLIMBUS_2>;
+		};
+	};
+
+	ultrasound-output-hostless-dai-link {
+		link-name = "Quaternary MI2S_RX Hostless Playback";
+
+		cpu {
+			sound-dai = <&q6hostless Q6_HOSTLESS_QUATERNARY_MI2S_RX>;
+		};
+	};
+
+	dp-dai-link {
+		link-name = "DisplayPort Playback";
+
+		cpu {
+			sound-dai = <&q6afedai DISPLAY_PORT_RX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&mdss_dp>;
+		};
+	};
+
+	speaker-dai-link {
+		link-name = "Speaker Playback";
+
+		cpu {
+			sound-dai = <&q6afedai QUATERNARY_MI2S_RX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&speaker_top>, <&speaker_bottom>;
+		};
+	};
+
+	slim-dai-link {
+		link-name = "SLIM Playback 6";
+
+		cpu {
+			sound-dai = <&q6afedai SLIMBUS_6_RX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&wcd9340 AIF4_PB>;
+		};
+	};
+
+	slimcap-dai-link {
+		link-name = "SLIM Capture 1";
+
+		cpu {
+			sound-dai = <&q6afedai SLIMBUS_0_TX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&wcd9340 AIF1_CAP>;
+		};
+	};
+
+	mic-dai-link {
+		link-name = "SLIM Capture 2";
+
+		cpu {
+			sound-dai = <&q6afedai SLIMBUS_2_TX>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
+		};
+
+		codec {
+			sound-dai = <&wcd9340 AIF2_CAP>;
+		};
+	};
+};
+
+&wcd9340 {
+	reset-gpios = <&tlmm 143 GPIO_ACTIVE_HIGH>;
+	vdd-buck-sido-supply = <&vreg_s4a_1p8>;
+	vdd-buck-supply = <&vreg_s4a_1p8>;
+	vdd-tx-supply = <&vreg_s4a_1p8>;
+	vdd-rx-supply = <&vreg_s4a_1p8>;
+	vdd-io-supply = <&vreg_s4a_1p8>;
+};
+
+&wifi {
+	status = "okay";
+	vdd-0.8-cx-mx-supply = <&vreg_l1a_0p75>;
+	vdd-1.8-xo-supply = <&vreg_l7a_1p8>;
+	vdd-1.3-rfa-supply = <&vreg_l2c_1p3>;
+	vdd-3.3-ch0-supply = <&vreg_l11c_3p3>;
+	vdd-3.3-ch1-supply = <&vreg_l10c_3p3>;
+};
+
+&uart13 {
+	status = "okay";
+	/* interrupts and interrupts-extended cannot coexist; the wakeup line
+	 * below needs the extended form. */
+	/delete-property/ interrupts;
+	interrupts-extended = <&intc GIC_SPI 585 IRQ_TYPE_LEVEL_HIGH>,
+			      <&tlmm 46 IRQ_TYPE_EDGE_FALLING>;
+	pinctrl-names = "default", "sleep";
+	pinctrl-1 = <&qup_uart13_sleep>;
+
+	bluetooth {
+		compatible = "qcom,wcn3990-bt";
+		firmware-name = "crnv21.bin", "crbtfw21.tlv";
+		vddio-supply = <&vreg_l1a_0p75>;
+		vddxo-supply = <&vreg_l7a_1p8>;
+		vddrf-supply = <&vreg_l2c_1p3>;
+		vddch0-supply = <&vreg_l11c_3p3>;
+		max-speed = <3200000>;
+	};
+};
+
+&ipa {
+	status = "okay";
+	qcom,gsi-loader = "self";
+	memory-region = <&ipa_fw_mem>;
+	firmware-name = "qcom/sm8150/oneplus/hotdog/ipa_fws.mbn";
+};
+
+&gmu {
+	status = "okay";
+};
+
+&gpu {
+	status = "okay";
+
+	zap-shader {
+		firmware-name = "qcom/sm8150/oneplus/hotdog/a640_zap.mbn";
+	};
+};
+
+&ufs_mem_hc {
+	/* Explicit UFS stream ID. Unlike the QUP bypass above this one is a
+	 * real description, and UFS translates through the Apps SMMU with it. */
+	iommus = <&apps_smmu 0x300 0>;
+};
+
+&usb_1_qmpphy {
+	orientation-switch;
+};
+
+&usb_1_qmpphy_out {
+	remote-endpoint = <&pm8150b_typec_mux_in>;
+};
+
+&usb_1_dwc3 {
+	dr_mode = "otg";
+	usb-role-switch;
+	usb-psy-name = "pm8150b-charger";
+};
+
+&usb_1_dwc3_hs {
+	remote-endpoint = <&pm8150b_role_switch_in>;
+};
+
+&mdss_dp {
+	status = "okay";
+};
+
+&mdss_dp_out {
+	data-lanes = <0 1>;
+};
+
+&pm8150b_vbus {
+	status = "okay";
+};
+
+&pm8150b_typec {
+	vdd-pdphy-supply = <&vdda_usb_hs_3p1>;
+	status = "okay";
+
+	connector {
+		compatible = "usb-c-connector";
+		power-role = "dual";
+		data-role = "dual";
+		self-powered;
+		source-pdos = <PDO_FIXED(5000, 3000,
+					 PDO_FIXED_DUAL_ROLE |
+					 PDO_FIXED_USB_COMM |
+					 PDO_FIXED_DATA_SWAP)>;
+		sink-pdos = <PDO_FIXED(5000, 3000,
+				       PDO_FIXED_DUAL_ROLE |
+				       PDO_FIXED_USB_COMM |
+				       PDO_FIXED_DATA_SWAP)>;
+		op-sink-microwatt = <10000000>;
+
+		altmodes {
+			displayport {
+				svid = /bits/ 16 <0xff01>;
+				vdo = <0x00001c46>;
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				pm8150b_role_switch_in: endpoint {
+					remote-endpoint = <&usb_1_dwc3_hs>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				pm8150b_typec_mux_in: endpoint {
+					remote-endpoint = <&usb_1_qmpphy_out>;
+				};
+			};
+
+			port@2 {
+				reg = <2>;
+
+				pm8150b_sbu_mux_in: endpoint {
+					remote-endpoint = <&fsa4480_sbu_mux>;
+				};
+			};
+		};
+	};
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_mdp {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	vdda-supply = <&vreg_l3c_1p2>;
+	status = "okay";
+
+	display_panel: panel@0 {
+		compatible = "samsung,oneplus-dsc";
+		reg = <0>;
+		vddio-supply = <&vreg_l14a_1p8>;
+		avdd-supply = <&panel_avdd_1p8>;
+		reset-gpios = <&tlmm 6 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&panel_te_default>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	data-lanes = <0 1 2 3>;
+	remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy {
+	vdds-supply = <&vreg_l5a_0p875>;
+	status = "okay";
+};
+
+&pon_pwrkey {
+	status = "okay";
+};
+
+&pon_resin {
+	status = "disabled";
+};
+
+&pm8150b_charger {
+	monitored-battery = <&battery>;
+	status = "okay";
+};
+
+&pm8150b_fg {
+	/*
+	 * The node is disabled below, so these removals are belt and braces:
+	 * the fuel gauge in use is the bq27411 on i2c, and leaving the PMIC
+	 * gauge described would give two supplies for one battery.
+	 */
+	/delete-property/ monitored-battery;
+	/delete-property/ power-supplies;
+	status = "disabled";
+};
+
+/ {
+	vreg_cam0_vaf: regulator-cam0-vaf {
+		compatible = "regulator-fixed";
+		regulator-name = "cam0_vaf";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 25 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam0_vaf_default>;
+	};
+
+	vreg_cam1_vana: regulator-cam1-vana {
+		compatible = "regulator-fixed";
+		regulator-name = "cam1_vana";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 148 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam1_vana_default>;
+	};
+
+	vreg_cam1_vaf: regulator-cam1-vaf {
+		compatible = "regulator-fixed";
+		regulator-name = "cam1_vaf";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 35 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vreg_bob>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam1_vaf_default>;
+	};
+};
+
+&cci0 {
+	status = "okay";
+};
+
+&cci0_i2c0 {
+	s5k3m5_vcm: lens@74 {
+		compatible = "onnn,lc898217xc";
+		reg = <0x74>;
+		vdd-supply = <&vreg_cam1_vaf>;
+		vio-supply = <&vreg_l1c_1p8>;
+		onnn,max-focus-position = <400>;
+		onnn,default-focus-position = <50>;
+	};
+
+	camera@10 {
+		compatible = "samsung,s5k3m5";
+		reg = <0x10>;
+		orientation = <1>;
+		rotation = <90>;
+		clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clock-rates = <24000000>;
+		afvdd-supply = <&vreg_bob>;
+		vdda-supply = <&vreg_cam1_vana>;
+		vddd-supply = <&vreg_l2f_1p2>;
+		vddio-supply = <&vreg_l1c_1p8>;
+		reset-gpios = <&tlmm 28 GPIO_ACTIVE_LOW>;
+		lens-focus = <&s5k3m5_vcm>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_mclk0_default>;
+
+		port {
+			s5k3m5_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				link-frequencies = /bits/ 64 <602500000>;
+				remote-endpoint = <&csiphy0_ep>;
+			};
+		};
+	};
+};
+
+&cci0_i2c1 {
+	clock-frequency = <400000>;
+
+	imx586_vcm: lens@72 {
+		compatible = "onnn,lc898217xc";
+		reg = <0x72>;
+		vdd-supply = <&vreg_cam0_vaf>;
+		vio-supply = <&vreg_l1c_1p8>;
+		onnn,max-focus-position = <400>;
+		onnn,default-focus-position = <400>;
+	};
+
+	camera@1a {
+		compatible = "sony,imx586";
+		reg = <0x1a>;
+		orientation = <1>;
+		rotation = <90>;
+		clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clock-rates = <19200000>;
+		vio-supply = <&vreg_l1c_1p8>;
+		vana-supply = <&vreg_bob>;
+		vdig-supply = <&vreg_l1f_1p1>;
+		reset-gpios = <&tlmm 30 GPIO_ACTIVE_LOW>;
+		vana-enable-gpios = <&tlmm 11 GPIO_ACTIVE_HIGH>;
+		custom1-gpios = <&tlmm 29 GPIO_ACTIVE_HIGH>;
+		custom2-gpios = <&pm8150l_gpios 1 GPIO_ACTIVE_HIGH>;
+		lens-focus = <&imx586_vcm>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_mclk1_default>, <&cam0_vana_default>,
+			    <&cam0_custom1_default>, <&cam0_custom2_default>,
+			    <&cam0_reset_default>;
+
+		port {
+			imx586_ep: endpoint {
+				bus-type = <MEDIA_BUS_TYPE_CSI2_CPHY>;
+				data-lanes = <0 1 2>;
+				link-frequencies = /bits/ 64 <698395833>;
+				remote-endpoint = <&csiphy1_ep>;
+			};
+		};
+	};
+};
+
+&cci1 {
+	status = "okay";
+};
+
+&vreg_l1f_1p1 {
+	regulator-allow-set-load;
+	regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
+				   RPMH_REGULATOR_MODE_HPM>;
+};
+
+&vreg_l4f_1p05 {
+	regulator-allow-set-load;
+	regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
+				   RPMH_REGULATOR_MODE_HPM>;
+};
+
+&cci1_i2c0 {
+	camera@10 {
+		compatible = "sony,imx471";
+		reg = <0x10>;
+		orientation = <0>;
+		rotation = <90>;
+		clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clock-rates = <19200000>;
+		vio-supply = <&vreg_l1c_1p8>;
+		vana-supply = <&vreg_bob>;
+		vdig-supply = <&vreg_l3f_1p05>;
+		reset-gpios = <&tlmm 12 GPIO_ACTIVE_LOW>;
+		vana-enable-gpios = <&pm8150l_gpios 12 GPIO_ACTIVE_HIGH>;
+		power-domains = <&camera_popup>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_mclk2_default>;
+
+		port {
+			imx471_ep: endpoint {
+				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+				data-lanes = <0 1 2 3>;
+				link-frequencies = /bits/ 64 <525262500>;
+				remote-endpoint = <&csiphy2_ep>;
+			};
+		};
+	};
+};
+
+&cci1_i2c1 {
+	camera@1a {
+		compatible = "sony,imx481";
+		reg = <0x1a>;
+		orientation = <1>;
+		rotation = <90>;
+		clocks = <&camcc CAM_CC_MCLK3_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK3_CLK>;
+		assigned-clock-rates = <19200000>;
+		vio-supply = <&vreg_l1c_1p8>;
+		vana-supply = <&vreg_bob>;
+		vdig-supply = <&vreg_l4f_1p05>;
+		reset-gpios = <&tlmm 23 GPIO_ACTIVE_LOW>;
+		vana-enable-gpios = <&pm8150l_gpios 2 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_mclk3_default>;
+
+		port {
+			imx481_ep: endpoint {
+				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+				data-lanes = <0 1 2 3>;
+				link-frequencies = /bits/ 64 <654075000>;
+				remote-endpoint = <&csiphy3_ep>;
+			};
+		};
+	};
+};
+
+&camss {
+	status = "okay";
+
+	ports {
+		port@0 {
+			reg = <0>;
+
+			csiphy0_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&s5k3m5_ep>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+
+			csiphy1_ep: endpoint {
+				bus-type = <MEDIA_BUS_TYPE_CSI2_CPHY>;
+				data-lanes = <0 1 2>;
+				remote-endpoint = <&imx586_ep>;
+			};
+		};
+
+		port@2 {
+			reg = <2>;
+
+			csiphy2_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&imx471_ep>;
+			};
+		};
+
+		port@3 {
+			reg = <3>;
+
+			csiphy3_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&imx481_ep>;
+			};
+		};
+	};
+};
+
+&pm8150l_flash {
+	status = "okay";
+
+	led-0 {
+		function = LED_FUNCTION_TORCH;
+		color = <LED_COLOR_ID_WHITE>;
+		led-sources = <1>;
+		led-max-microamp = <300000>;
+		flash-max-microamp = <1000000>;
+		flash-max-timeout-us = <1280000>;
+	};
+
+	led-1 {
+		function = LED_FUNCTION_FLASH;
+		color = <LED_COLOR_ID_WHITE>;
+		led-sources = <2>;
+		led-max-microamp = <300000>;
+		flash-max-microamp = <1000000>;
+		flash-max-timeout-us = <1280000>;
+		function-enumerator = <1>;
+	};
+};
+
+/* OOS 11 touch power routing, verified on this handset. */
+/ {
+	touch_vdd_1v8: regulator-touch-vdd-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "touch-vdd-1v8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&tlmm 119 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <10000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&touch_vdd_enable>;
+	};
+};
+
+&tlmm {
+	touch_vdd_enable: touch-vdd-enable-state {
+		pins = "gpio119";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+};
+
+&vreg_l17a_3p0 {
+	regulator-min-microvolt = <3008000>;
+	regulator-max-microvolt = <3008000>;
+};

@@ -1261,6 +1261,8 @@ patternProperties:
     description: OnePlus Technology (Shenzhen) Co., Ltd.
   "^onething,.*":
     description: Shenzhen OneThing Technologies Co., Ltd.
+  "^oplus,.*":
+    description: OPlus Mobile Telecommunications Corp., Ltd.
   "^onie,.*":
     description: Open Network Install Environment group
   "^onion,.*":

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/i2c/onnn,lc898217xc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: ON Semiconductor LC898217XC voice coil lens actuator
+
+maintainers:
+  - Robin Snyders <robin@snyders.xyz>
+
+description:
+  The LC898217XC is a 10-bit voice coil motor camera lens actuator
+  controlled over I2C.
+
+properties:
+  compatible:
+    const: onnn,lc898217xc
+
+  reg:
+    maxItems: 1
+
+  vdd-supply:
+    description: VCM power supply
+
+  vio-supply:
+    description: I/O pull-up supply
+
+  onnn,max-focus-position:
+    description:
+      Maximum calibrated focus position for the lens module. The actuator's
+      full 10-bit range is used when this property is absent.
+    minimum: 1
+    maximum: 1023
+    default: 1023
+
+  onnn,default-focus-position:
+    description: Focus position selected when the actuator is powered up.
+    minimum: 0
+    maximum: 1023
+    default: 50
+
+required:
+  - compatible
+  - reg
+  - vdd-supply
+  - vio-supply
+
+additionalProperties: false
+
+examples:
+  - |
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        lens@74 {
+            compatible = "onnn,lc898217xc";
+            reg = <0x74>;
+
+            vdd-supply = <&vreg_l23a_3p3>;
+            vio-supply = <&vreg_l1c_1p8>;
+            onnn,max-focus-position = <400>;
+            onnn,default-focus-position = <50>;
+        };
+    };
+
+...
