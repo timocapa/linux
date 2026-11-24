@@ -317,6 +317,10 @@ struct fastrpc_channel_ctx {
 	/* Audio PD reserved remote heap region */
 	phys_addr_t remote_heap_addr;
 	u64 remote_heap_size;
+	/* Reserved region successfully assigned to remote VMIDs */
+	phys_addr_t assigned_mem_addr;
+	u64 assigned_mem_size;
+	u64 assigned_mem_perms;
 	u32 dsp_attributes[FASTRPC_MAX_DSP_ATTRIBUTES];
 	struct fastrpc_device *secure_fdevice;
 	struct fastrpc_device *fdevice;
@@ -2539,8 +2543,40 @@ static int fastrpc_init_reserved_mem(struct fastrpc_channel_ctx *cctx,
 		return 0;
 
 	src_perms = BIT(QCOM_SCM_VMID_HLOS);
-	return qcom_scm_assign_mem(res.start, resource_size(&res), &src_perms,
+	err = qcom_scm_assign_mem(res.start, resource_size(&res), &src_perms,
 				  cctx->vmperms, cctx->vmcount);
+	if (err)
+		return err;
+
+	cctx->assigned_mem_addr = res.start;
+	cctx->assigned_mem_size = resource_size(&res);
+	cctx->assigned_mem_perms = src_perms;
+	return 0;
+}
+
+static void fastrpc_release_reserved_mem(struct fastrpc_channel_ctx *cctx,
+					struct device *rdev)
+{
+	struct qcom_scm_vmperm dst_perms = {
+		.vmid = QCOM_SCM_VMID_HLOS,
+		.perm = QCOM_SCM_PERM_RWX,
+	};
+	int err;
+
+	if (!cctx->assigned_mem_size)
+		return;
+
+	err = qcom_scm_assign_mem(cctx->assigned_mem_addr,
+				  cctx->assigned_mem_size,
+				  &cctx->assigned_mem_perms, &dst_perms, 1);
+	if (err) {
+		dev_err(rdev,
+			"Failed to assign memory back to HLOS: addr %pa size %#llx err %d\n",
+			&cctx->assigned_mem_addr, cctx->assigned_mem_size, err);
+		return;
+	}
+
+	cctx->assigned_mem_size = 0;
 }
 
 static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
@@ -2653,6 +2689,7 @@ err_deregister_fdev:
 		misc_deregister(&data->secure_fdevice->miscdev);
 
 err_free_data:
+	fastrpc_release_reserved_mem(data, rdev);
 	kfree(data);
 	return err;
 }
@@ -2692,25 +2729,7 @@ static void fastrpc_rpmsg_remove(struct rpmsg_device *rpdev)
 	list_for_each_entry_safe(buf, b, &cctx->invoke_interrupted_mmaps, node)
 		list_del(&buf->node);
 
-	if (cctx->remote_heap_size && cctx->vmcount) {
-		u64 src_perms = 0;
-		int err, i;
-		struct qcom_scm_vmperm dst_perms;
-
-		for (i = 0; i < cctx->vmcount; i++)
-			src_perms |= BIT(cctx->vmperms[i].vmid);
-
-		dst_perms.vmid = QCOM_SCM_VMID_HLOS;
-		dst_perms.perm = QCOM_SCM_PERM_RWX;
-
-		err = qcom_scm_assign_mem(cctx->remote_heap_addr,
-					  cctx->remote_heap_size, &src_perms,
-					  &dst_perms, 1);
-		if (err)
-			dev_err(&rpdev->dev,
-				"Failed to assign memory back to HLOS: addr %pa size %#llx err %d\n",
-				&cctx->remote_heap_addr, cctx->remote_heap_size, err);
-	}
+	fastrpc_release_reserved_mem(cctx, &rpdev->dev);
 
 	of_platform_depopulate(&rpdev->dev);
 
