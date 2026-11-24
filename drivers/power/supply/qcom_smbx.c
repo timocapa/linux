@@ -667,6 +667,17 @@ static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
 		*val = 0;
 		return 0;
 	}
+	if (chip->gen == SMB5 && !*boost && chan == chip->usb_in_i_chan) {
+		rc = regmap_read(chip->regmap, chip->base + POWER_PATH_STATUS(chip),
+				 &stat);
+		if (rc < 0)
+			return rc;
+		/* The current-sense ADC is not valid with the input path suspended. */
+		if (stat & P_PATH_USBIN_SUSPEND_STS_BIT) {
+			*val = 0;
+			return 0;
+		}
+	}
 
 	if (IS_ERR(chan)) {
 		dev_err(chip->dev, "Failed to chan, err = %li", PTR_ERR(chan));
