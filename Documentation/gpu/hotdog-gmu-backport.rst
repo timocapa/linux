@@ -27,4 +27,16 @@ This does not fix the independent Hotdog vendor-DTBO defect that re-enables
 an unused SD controller; that consumer can still block GCC/RPMh synchronization.
 It also does not change DSP proxy-domain lifetime or performance requests.
 
-No boot validation or battery-life improvement is claimed by this source file.
+Validation on 2026-11-24
+------------------------
+
+RAM trial ``7.3.6-hotdog-7.3-test11+`` boots with ThinLTO and the corrected
+Hotdog trim (including early-boot compatibility and the SM8150 7 nm DSI PHY).
+USB/Wi-Fi SSH, F2FS root and Phosh run. DSI, DisplayPort, GPU and GMU components
+all bind; a short off-screen OpenGL ES test uses the FD640 hardware renderer.
+GPUCC and display-clock synchronization complete. GPU runtime suspend also
+works. Video clocks synchronize after explicitly loading the decoder.
+
+GCC/RPMh synchronization still waits for the unused MMC node introduced by the
+installed vendor overlay. No suspend, unplugged standby or battery-life result
+is claimed. The installed boot image remains the previous test8 fallback.
