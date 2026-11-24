@@ -1,5 +1,37 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Bandwidth paths for the serial engines used by Hotdog. */
+/* Bandwidth paths for the devices used by Hotdog. */
+
+&gpu {
+	interconnects = <&gem_noc MASTER_GRAPHICS_3D 0 &mc_virt SLAVE_EBI_CH0 0>;
+	interconnect-names = "gfx-mem";
+};
+
+&gpu_opp_table {
+	/* OOS 11 SM8150 v2 bus-max entries; the OPP driver votes from the AP. */
+	opp-675000000 {
+		opp-peak-kBps = <8363000>;
+	};
+
+	opp-585000000 {
+		opp-peak-kBps = <8363000>;
+	};
+
+	opp-499200000 {
+		opp-peak-kBps = <8363000>;
+	};
+
+	opp-427000000 {
+		opp-peak-kBps = <6215000>;
+	};
+
+	opp-345000000 {
+		opp-peak-kBps = <2719000>;
+	};
+
+	opp-257000000 {
+		opp-peak-kBps = <2183000>;
+	};
+};
 
 &i2c1 {
 	interconnects = <&aggre1_noc MASTER_QUP_0 0 &config_noc SLAVE_QUP_0 0>,
