@@ -399,6 +399,7 @@ disable_irqs:
 static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
 {
 	struct qcom_pas *pas = container_of(q6v5, struct qcom_pas, q6v5);
+	int i, ret;
 
 	if (pas->px_supply)
 		regulator_disable(pas->px_supply);
@@ -407,7 +408,13 @@ static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
 	clk_disable_unprepare(pas->aggre2_clk);
 	clk_disable_unprepare(pas->xo);
 
-	/* Keep proxy power domains voted until the remote processor stops. */
+	/* Keep the domains powered, but release the startup performance vote. */
+	for (i = 0; i < pas->proxy_pd_count; i++) {
+		ret = dev_pm_genpd_set_performance_state(pas->proxy_pds[i], 0);
+		if (ret)
+			dev_warn(pas->dev,
+				 "failed to release proxy performance vote: %d\n", ret);
+	}
 }
 
 static int qcom_pas_stop(struct rproc *rproc)
