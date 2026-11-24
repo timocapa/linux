@@ -78,6 +78,7 @@ properties:
       - qcom,sm8150-gem-noc
       - qcom,sm8150-mc-virt
       - qcom,sm8150-mmss-noc
+      - qcom,sm8150-qup-virt
       - qcom,sm8150-system-noc
       - qcom,sm8250-aggre1-noc
       - qcom,sm8250-aggre2-noc
@@ -117,6 +118,7 @@ allOf:
               - qcom,sc8180x-mc-virt
               - qcom,sc8180x-qup-virt
               - qcom,sdx65-mc-virt
+              - qcom,sm8150-qup-virt
               - qcom,sm8250-qup-virt
     then:
       required:
