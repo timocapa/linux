@@ -61,6 +61,8 @@ struct hotdog_popup {
 	struct iio_channel *hall_down;
 	struct generic_pm_domain genpd;
 	struct mutex lock;
+	bool requested_open;
+	bool system_suspended;
 	bool preflight_used;
 	bool restore_used;
 	bool open_used;
@@ -501,14 +503,11 @@ static int hotdog_popup_close_with_retry(struct hotdog_popup *popup)
 	return hotdog_popup_close(popup);
 }
 
-static int hotdog_popup_domain_power_on(struct generic_pm_domain *domain)
+static int hotdog_popup_automatic_open(struct hotdog_popup *popup)
 {
-	struct hotdog_popup *popup =
-		container_of(domain, struct hotdog_popup, genpd);
 	int recovery_ret;
 	int ret;
 
-	guard(mutex)(&popup->lock);
 	popup->automatic_open_count++;
 	ret = hotdog_popup_open(popup);
 	if (ret) {
@@ -525,19 +524,85 @@ static int hotdog_popup_domain_power_on(struct generic_pm_domain *domain)
 	return ret;
 }
 
-static int hotdog_popup_domain_power_off(struct generic_pm_domain *domain)
+static int hotdog_popup_automatic_close(struct hotdog_popup *popup)
 {
-	struct hotdog_popup *popup =
-		container_of(domain, struct hotdog_popup, genpd);
 	int ret;
 
-	guard(mutex)(&popup->lock);
 	popup->automatic_close_count++;
 	ret = hotdog_popup_close_with_retry(popup);
 	hotdog_popup_stop(popup);
 	popup->last_error = ret;
 	return ret;
 }
+
+static int hotdog_popup_start(struct device *dev)
+{
+	struct generic_pm_domain *domain = pd_to_genpd(dev->pm_domain);
+	struct hotdog_popup *popup =
+		container_of(domain, struct hotdog_popup, genpd);
+	int ret;
+
+	guard(mutex)(&popup->lock);
+	/* System noirq transitions must not access the Hall I2C adapter. */
+	if (popup->system_suspended)
+		return 0;
+
+	ret = hotdog_popup_automatic_open(popup);
+	if (!ret)
+		popup->requested_open = true;
+
+	return ret;
+}
+
+static int hotdog_popup_stop_device(struct device *dev)
+{
+	struct generic_pm_domain *domain = pd_to_genpd(dev->pm_domain);
+	struct hotdog_popup *popup =
+		container_of(domain, struct hotdog_popup, genpd);
+	int ret;
+
+	guard(mutex)(&popup->lock);
+	if (popup->system_suspended)
+		return 0;
+
+	ret = hotdog_popup_automatic_close(popup);
+	if (!ret)
+		popup->requested_open = false;
+
+	return ret;
+}
+
+static int hotdog_popup_suspend_late(struct device *dev)
+{
+	struct hotdog_popup *popup = dev_get_drvdata(dev);
+	int ret;
+
+	guard(mutex)(&popup->lock);
+	/* Close while the Hall I2C adapter can still resume and handle IRQs. */
+	ret = hotdog_popup_automatic_close(popup);
+	if (!ret)
+		popup->system_suspended = true;
+
+	return ret;
+}
+
+static int hotdog_popup_resume_early(struct device *dev)
+{
+	struct hotdog_popup *popup = dev_get_drvdata(dev);
+
+	guard(mutex)(&popup->lock);
+	popup->system_suspended = false;
+	/* genpd resumes even an idle domain; only restore an actual camera use. */
+	if (popup->requested_open)
+		return hotdog_popup_automatic_open(popup);
+
+	return 0;
+}
+
+static const struct dev_pm_ops hotdog_popup_pm_ops = {
+	LATE_SYSTEM_SLEEP_PM_OPS(hotdog_popup_suspend_late,
+				hotdog_popup_resume_early)
+};
 
 static ssize_t status_show(struct device *dev,
 			   struct device_attribute *attr, char *buf)
@@ -784,8 +849,9 @@ static int hotdog_popup_probe(struct platform_device *pdev)
 
 	hotdog_popup_stop(popup);
 	popup->genpd.name = "hotdog-camera-popup";
-	popup->genpd.power_on = hotdog_popup_domain_power_on;
-	popup->genpd.power_off = hotdog_popup_domain_power_off;
+	/* Start runs even when genpd left the idle domain on after system resume. */
+	popup->genpd.dev_ops.start = hotdog_popup_start;
+	popup->genpd.dev_ops.stop = hotdog_popup_stop_device;
 	/*
 	 * The sensor is probed while retracted. Start logically on so attaching
 	 * the I2C device does not move the mechanism; its first runtime suspend
@@ -836,6 +902,7 @@ static struct platform_driver hotdog_popup_driver = {
 	.driver = {
 		.name = "oneplus-hotdog-popup-motor",
 		.of_match_table = hotdog_popup_of_match,
+		.pm = pm_sleep_ptr(&hotdog_popup_pm_ops),
 	},
 };
 module_platform_driver(hotdog_popup_driver);
