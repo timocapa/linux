@@ -264,7 +264,7 @@ static int wcd934x_slim_probe(struct slim_device *sdev)
 		goto err_disable_regulators;
 	}
 	msleep(20);
-	gpiod_set_value(reset_gpio, 1);
+	gpiod_set_value_cansleep(reset_gpio, 1);
 	msleep(20);
 
 	ddata->dev = dev;
