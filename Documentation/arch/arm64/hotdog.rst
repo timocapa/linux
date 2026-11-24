@@ -37,15 +37,38 @@ Sources:
 Build configuration
 -------------------
 
-The retained test9 configuration enables ThinLTO and the required F2FS,
-USB, GPU, sensor and media support. With the matching Clang/LLVM toolchain::
+The Hotdog configuration enables ThinLTO and the required F2FS, USB, GPU,
+sensor and media support. With the matching Clang/LLVM toolchain::
 
-  make ARCH=arm64 LLVM=1 LLVM_IAS=1 hotdog_test9_defconfig
+  make ARCH=arm64 LLVM=1 LLVM_IAS=1 hotdog_defconfig
   make -j"$(nproc)" ARCH=arm64 LLVM=1 LLVM_IAS=1 Image modules \
       qcom/sm8150-oneplus-hotdog.dtb
 
-The configuration retains the development kernel release suffix. The initial
+The trimmed configuration uses the separate ``-hotdog-7.3-trim1`` release
+suffix, so its modules do not overwrite the tested test9 modules. The initial
 test9 kernel and its replacement Venus modules were built with LLVM 23.1.5.
+This is a phone-focused configuration, not a generic ARM64 distribution
+configuration. It removes other SoCs, pin/clock/interconnect controllers,
+server/PCI Ethernet, unrelated graphics, panels, cameras, audio codecs and
+virtual-machine guest hardware. USB host/gadget networking, storage, input,
+audio and webcams remain available, alongside normal networking, security,
+containers and filesystem support. Hardware that has not yet been fully
+validated, including NFC, cameras, popup motor and haptics, remains enabled.
+
+The SM8150 display controller deliberately retains ``CONFIG_SM_DISPCC_8250``:
+that driver also matches ``qcom,sm8150-dispcc``. The active display PHY is 10 nm.
+Binder IPC (including binderfs), memfd, PSI, namespaces, cgroups, loop devices,
+overlayfs and bridge/veth/netfilter networking are retained for Waydroid and
+other containers. Binderfs is added to support separate Android Binder device
+sets; the existing binder/hwbinder/vndbinder devices remain available. This
+preserves kernel prerequisites, not a claim of a completed Waydroid runtime
+test. See https://github.com/waydroid/waydroid/tree/main/tools/helpers and
+https://docs.waydro.id/debugging/troubleshooting.
+
+The original full test9 configuration remains in the preceding Git revision.
+The trimmed configuration is generated with ``savedefconfig``; comparing its
+line count with the old full ``.config`` does not measure the hardware removed.
+
 Generate an Android boot image using a compatible initramfs and the Hotdog
 boot-header/DTBO contract; an upstream Image by itself is not a flashable boot
 partition. Matching modules must be installed before trying that kernel.
@@ -57,6 +80,14 @@ The deployed experiment uses the original test9 Image/initramfs, an additive
 Venus DT overlay and manually loaded core/decoder modules. The source here
 integrates those same driver changes and resource definitions for rebuilding.
 The combined rebuilt Image has not been separately boot-tested.
+
+The separate config-trim commit was built with Clang 23.1.5/ThinLTO (Image,
+modules and the Hotdog DTB). The expanded config falls from 2,280 built-in
+and 735 module selections to 1,697 and 351, respectively. All 108 modules
+loaded during the hardware inventory remain buildable. The DTB is byte-identical
+to the tested Venus trial DTB, and the Image is 21,867,008 bytes versus
+31,189,504 bytes for the original test9 build. These are build/static checks;
+the trimmed kernel has not been booted or installed.
 
 On the existing RAM-only test9 trial, V4L2 H.264 Baseline and 1080p H.264 High
 with B-frames decode pixel-identically to software. The VA-API frontend also
