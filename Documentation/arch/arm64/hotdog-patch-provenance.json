@@ -1,0 +1,224 @@
+{
+  "upstream_linux": "1a0388846138eda9f6eb4258ff227a223afc2f52",
+  "sm8150_base": "379d8fe35c7ca685a650bd82fd023af0ea3f0de0",
+  "hotdog_source_tip": "1c4cda41a4106623c3969296105f57aa6ee7fd83",
+  "integration_commit": "fd08724026421e2323be80f23d29ee2a0a5db5e4",
+  "patches": [
+    {
+      "patch": "0001-arm64-add-bounded-hotdog-direct-boot-contract.patch",
+      "original_commit": "d5a3e128b5629f8772f6efa60447bf8c8b1ca730",
+      "replayed_commit": "0924ed20b3141a0c181b867ea36a8e30978a9db4",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-25T22:53:09+02:00",
+      "subject": "arm64: add bounded hotdog direct-boot contract"
+    },
+    {
+      "patch": "0002-arm64-dts-qcom-add-hotdog-boot-foundation.patch",
+      "original_commit": "ee7bf4e0fc2e98ff37bd325bd58187caa0f7ee95",
+      "replayed_commit": "f4e7c6d47e60cc19b2d0bf6d1e57cf40da62d3c4",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-25T22:55:41+02:00",
+      "subject": "arm64: dts: qcom: add hotdog boot foundation"
+    },
+    {
+      "patch": "0003-Input-s6sy761-restore-hotdog-reset-and-resume.patch",
+      "original_commit": "b7339f713c971a3001b5d8d36b3cfdfa98d3872a",
+      "replayed_commit": "9de2e94c70bc7009ab8aaf45970f2e4b32e46ebe",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-25T22:55:52+02:00",
+      "subject": "Input: s6sy761: restore hotdog reset and resume"
+    },
+    {
+      "patch": "0004-drm-restore-hotdog-DSC-panel-pipeline.patch",
+      "original_commit": "9a02cbf5aa3807f93557563006faf12160130b95",
+      "replayed_commit": "735bb9f89697627339e929a543a1ac90d22496f8",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-25T22:57:10+02:00",
+      "subject": "drm: restore hotdog DSC panel pipeline"
+    },
+    {
+      "patch": "0005-ufs-qcom-retain-SM8150-32-bit-DMA-aperture.patch",
+      "original_commit": "6a1a6138fbd63a9fdcfeb65a321ce136c0106fd5",
+      "replayed_commit": "e5c1d685aab699b9d27ca0610b7f824e3d0c9b5d",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-25T22:57:36+02:00",
+      "subject": "ufs: qcom: retain SM8150 32-bit DMA aperture"
+    },
+    {
+      "patch": "0006-input-touchscreen-fts_touch-fix-compilation-with-LLV.patch",
+      "original_commit": "91595c6f1e4563c754f29bf5a58e03d307487ecd",
+      "replayed_commit": "84083fdfea623276631af669cf0daacdfaaa67f0",
+      "author": "Nicola Guerrera <guerrera.nicola@gmail.com>",
+      "author_date": "2025-10-31T18:38:21+01:00",
+      "subject": "input: touchscreen: fts_touch: fix compilation with LLVM"
+    },
+    {
+      "patch": "0007-dt-bindings-document-hotdog-display-and-touch.patch",
+      "original_commit": "a629ce918a194224edcec40da5f24f3fbf902f29",
+      "replayed_commit": "cd1c67ff900f2070bfb9463066b04230f15948b0",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-25T23:14:50+02:00",
+      "subject": "dt-bindings: document hotdog display and touch"
+    },
+    {
+      "patch": "0008-arm64-qcom-restore-hotdog-platform-controls.patch",
+      "original_commit": "af06d9a3dfc45a4ff096a4297f031a32e78c171f",
+      "replayed_commit": "929f52c713278eb08eee56b44856415fa0e5b17d",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-25T23:56:46+02:00",
+      "subject": "arm64: qcom: restore hotdog platform controls"
+    },
+    {
+      "patch": "0009-arm64-dts-preserve-hotdog-overlay-symbols.patch",
+      "original_commit": "7571d55580276650882698838a78b071601c12e5",
+      "replayed_commit": "f0f7403bce39b835e2a31e3d94d4203be34ba51c",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T00:17:56+02:00",
+      "subject": "arm64: dts: preserve hotdog overlay symbols"
+    },
+    {
+      "patch": "0010-arm64-dts-enable-the-hotdog-haptics-bus.patch",
+      "original_commit": "48ba027fa078e6befcb259fe7e46612d45532f18",
+      "replayed_commit": "b7cd2b400c8358aa4796005a54fe3da6d4641685",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T00:33:21+02:00",
+      "subject": "arm64: dts: enable the hotdog haptics bus"
+    },
+    {
+      "patch": "0011-arm64-dts-normalize-hotdog-common-regulators.patch",
+      "original_commit": "764fab6f08cd423465c189294a5f98107f1c6e76",
+      "replayed_commit": "e7b5b9b1bd2c6a362713153de9c7a8203994178b",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T00:53:22+02:00",
+      "subject": "arm64: dts: normalize hotdog common regulators"
+    },
+    {
+      "patch": "0012-arm64-qcom-restore-hotdog-radio-and-audio-stack.patch",
+      "original_commit": "1c869546edb1127c15d28e68b21f1efb3b25ceba",
+      "replayed_commit": "3f48ee6fe42277f62aa18e6aeed1971b11488cf9",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T00:56:29+02:00",
+      "subject": "arm64: qcom: restore hotdog radio and audio stack"
+    },
+    {
+      "patch": "0013-media-qcom-add-SM8150-CAMSS-foundation.patch",
+      "original_commit": "ca89a1c4f6983fa2284c9befb999f0f56637b2a1",
+      "replayed_commit": "c023e276ef2b9b71740e82c9e223941525493d95",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T01:40:30+02:00",
+      "subject": "media: qcom: add SM8150 CAMSS foundation"
+    },
+    {
+      "patch": "0014-media-add-hotdog-rear-camera-stack.patch",
+      "original_commit": "33fcdc7b0ff2505e86ea108df4543f71b0c1d8ed",
+      "replayed_commit": "c1cf87a0b5f0730898c6754ec827c6dd52d8038e",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T01:45:14+02:00",
+      "subject": "media: add hotdog rear camera stack"
+    },
+    {
+      "patch": "0015-media-restore-hotdog-popup-camera-mechanism.patch",
+      "original_commit": "b5da6bbf863545f47eac4ecae04d41ee0fb1c165",
+      "replayed_commit": "4eb00802001066acbc4f3fef23b74ef982a19036",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T01:47:46+02:00",
+      "subject": "media: restore hotdog popup camera mechanism"
+    },
+    {
+      "patch": "0016-soc-qcom-restore-hotdog-SLPI-infrastructure.patch",
+      "original_commit": "a006b23f262900d3f6c20548cf6ad3f4fae380b7",
+      "replayed_commit": "1b72415aa966e33755b51c3b20667a371bd93ef5",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T01:53:58+02:00",
+      "subject": "soc: qcom: restore hotdog SLPI infrastructure"
+    },
+    {
+      "patch": "0017-sound-qcom-restore-hotdog-Elliptic-proximity-path.patch",
+      "original_commit": "cbb657877fd2ef7ad7925f8857ee81964e897819",
+      "replayed_commit": "608c6eb9bc9ec2a0bd13afa6848eabd32c91ffe3",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T01:56:55+02:00",
+      "subject": "sound: qcom: restore hotdog Elliptic proximity path"
+    },
+    {
+      "patch": "0018-usb-dwc3-avoid-duplicate-request-giveback.patch",
+      "original_commit": "d1584b678d01ed2797d26687c9d23e2793fca305",
+      "replayed_commit": "a37f92ac08921d8132a609b3497374045aca8958",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T12:07:19+02:00",
+      "subject": "usb: dwc3: avoid duplicate request giveback"
+    },
+    {
+      "patch": "0019-ASoC-qdsp6-q6elliptic-report-proximity-only-through-.patch",
+      "original_commit": "7787f2456aee50b3fcc554e5e32ed0be31df0f1d",
+      "replayed_commit": "1c05211a80df5b9506622836a8e625a8130518ac",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T16:59:16+02:00",
+      "subject": "ASoC: qdsp6: q6elliptic: report proximity only through IIO"
+    },
+    {
+      "patch": "0020-arm64-dts-qcom-hotdog-say-why-each-local-delta-exist.patch",
+      "original_commit": "d010aada1646aaa28c43e7ac24ed168ff97f3d65",
+      "replayed_commit": "059b6519db9d54ec3c06aacf8997da707ab228cf",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T16:59:16+02:00",
+      "subject": "arm64: dts: qcom: hotdog: say why each local delta exists"
+    },
+    {
+      "patch": "0021-Bluetooth-hci_qca-do-not-touch-a-closed-serdev-port-.patch",
+      "original_commit": "ea94e22b790981588e1b858b2bbcf123812aa969",
+      "replayed_commit": "0d864502bb5a4ba5b7320f4defa2bc40075c557c",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T20:34:21+02:00",
+      "subject": "Bluetooth: hci_qca: do not touch a closed serdev port on shutdown"
+    },
+    {
+      "patch": "0022-Bluetooth-hci_qca-do-not-fail-system-suspend-for-a-c.patch",
+      "original_commit": "378628506e19af724bcdb14f46198ad3dd37a786",
+      "replayed_commit": "d5ac7baa4eeee8cb575adc7a01ddd9f95d34a33e",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T20:34:35+02:00",
+      "subject": "Bluetooth: hci_qca: do not fail system suspend for a controller that never came up"
+    },
+    {
+      "patch": "0023-arm64-dts-qcom-sm8150-oneplus-hotdog-give-the-Blueto.patch",
+      "original_commit": "a45b6eb43bf6dc1f63e665095c78ca239858bad6",
+      "replayed_commit": "af0695224fb67f678b3b1217a273af106fafb91a",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-26T20:56:35+02:00",
+      "subject": "arm64: dts: qcom: sm8150-oneplus-hotdog: give the Bluetooth UART an alias"
+    },
+    {
+      "patch": "0024-arm64-dts-qcom-sm8150-oneplus-hotdog-restore-the-Dis.patch",
+      "original_commit": "b5f8dbbb42d1733952dc0fb7e23d6790554c3e30",
+      "replayed_commit": "cff0d47bbf43272251ebde2da83aa083ebbf10a4",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-27T11:37:27+02:00",
+      "subject": "arm64: dts: qcom: sm8150-oneplus-hotdog: restore the DisplayPort alt mode"
+    },
+    {
+      "patch": "0025-drm-msm-dp-do-not-charge-the-link-for-a-clock-the-wi.patch",
+      "original_commit": "67791af61a320563affde6c23af662b38cc85839",
+      "replayed_commit": "49e40e5e871ea742d70a932348e0efd718015e6f",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-27T12:16:27+02:00",
+      "subject": "drm/msm/dp: do not charge the link for a clock the wide bus halved"
+    },
+    {
+      "patch": "0026-ASoC-tfa9872-stop-claiming-nxp-tfa9874.patch",
+      "original_commit": "85cdd32995f3bb89af2315965325ec92ad011a4b",
+      "replayed_commit": "b56c802aed9e669c1e08562e363250479e9d556c",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-27T12:57:00+02:00",
+      "subject": "ASoC: tfa9872: stop claiming nxp,tfa9874"
+    },
+    {
+      "patch": "0027-ASoC-qcom-q6afe-dai-start-HDMI-and-DisplayPort-ports.patch",
+      "original_commit": "2350a7623745ad37d498eb8c5517e5eba2680aa6",
+      "replayed_commit": "1c4cda41a4106623c3969296105f57aa6ee7fd83",
+      "author": "Robin Snyders <robin@snyders.xyz>",
+      "author_date": "2026-08-27T13:57:13+02:00",
+      "subject": "ASoC: qcom: q6afe-dai: start HDMI and DisplayPort ports at trigger"
+    }
+  ]
+}

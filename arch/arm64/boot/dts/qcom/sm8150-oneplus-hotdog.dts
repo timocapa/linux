@@ -1431,3 +1431,5 @@
 	regulator-min-microvolt = <3008000>;
 	regulator-max-microvolt = <3008000>;
 };
+
+#include "sm8150-oneplus-hotdog-venus.dtsi"
