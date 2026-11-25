@@ -16,6 +16,11 @@
 
 #define GPU_PAS_ID 13
 
+static bool a640_va_align64k;
+MODULE_PARM_DESC(a640_va_align64k,
+		 "Align new A640 kernel-managed application VMs to 64 KiB (CCU workaround)");
+module_param_named(a640_va_align64k, a640_va_align64k, bool, 0600);
+
 static u64 a6xx_gmu_get_timestamp(struct msm_gpu *gpu)
 {
 	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
@@ -2381,14 +2386,29 @@ static struct drm_gpuvm *
 a6xx_create_private_vm(struct msm_gpu *gpu, bool kernel_managed)
 {
 	struct msm_mmu *mmu;
+	struct drm_gpuvm *vm;
 
 	mmu = msm_iommu_pagetable_create(to_msm_vm(gpu->vm)->mmu, kernel_managed);
 
 	if (IS_ERR(mmu))
 		return ERR_CAST(mmu);
 
-	return msm_gem_vm_create(gpu->dev, mmu, "gpu", ADRENO_VM_START,
-				 adreno_private_vm_size(gpu), kernel_managed);
+	vm = msm_gem_vm_create(gpu->dev, mmu, "gpu", ADRENO_VM_START,
+			       adreno_private_vm_size(gpu), kernel_managed);
+	if (IS_ERR(vm))
+		return vm;
+
+	/*
+	 * Opt-in mitigation for CCU reads below a page-aligned render buffer.
+	 * Limit it to A640 application VMs: GMU firmware has tightly packed VA
+	 * windows, and VM_BIND userspace supplies its own virtual addresses.
+	 * Existing VMs keep their alignment when the diagnostic switch changes.
+	 */
+	if (kernel_managed && adreno_is_a640(to_adreno_gpu(gpu)) &&
+	    READ_ONCE(a640_va_align64k))
+		to_msm_vm(vm)->va_alignment = max_t(u64, PAGE_SIZE, SZ_64K);
+
+	return vm;
 }
 
 static uint32_t a6xx_get_rptr(struct msm_gpu *gpu, struct msm_ringbuffer *ring)

@@ -107,6 +107,9 @@ struct msm_gem_vm {
 	 */
 	struct drm_mm mm;
 
+	/** @va_alignment: Minimum alignment for kernel allocated virtual addresses. */
+	u64 va_alignment;
+
 	/** @mmu: The mmu object which manages the pgtables */
 	struct msm_mmu *mmu;
 
