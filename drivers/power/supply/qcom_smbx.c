@@ -116,7 +116,7 @@ enum smb_generation {
 #define AUTO_SRC_DETECT_BIT				BIT(3)
 #define HVDCP_EN_BIT					BIT(2)
 
-#define USBIN_LOAD_CFG					0x65
+#define USBIN_LOAD_CFG					0x365
 #define ICL_OVERRIDE_AFTER_APSD_BIT			BIT(4)
 
 #define USBIN_ICL_OPTIONS				0x366
@@ -557,27 +557,14 @@ static int smb_rerun_aicl(struct smb_chip *chip)
 	if (rc < 0)
 		return rc;
 
-	return regmap_update_bits(chip->regmap, chip->base + AICL_CMD,
+	/* The command must be issued even if its readback bit remains set. */
+	return regmap_write_bits(chip->regmap, chip->base + AICL_CMD,
 				  RERUN_AICL_BIT, RERUN_AICL_BIT);
-}
-
-static int smb_select_smb5_icl_mode(struct smb_chip *chip, unsigned int val)
-{
-	unsigned int mode = 0;
-
-	if (val == SDP_CURRENT_UA)
-		mode = USB51_MODE_BIT;
-	else if (val == USB3_SDP_CURRENT_UA)
-		mode = CFG_USB3P0_SEL_BIT | USB51_MODE_BIT;
-
-	return regmap_update_bits(chip->regmap,
-				  chip->base + USBIN_ICL_OPTIONS,
-				  CFG_USB3P0_SEL_BIT | USB51_MODE_BIT, mode);
 }
 
 static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
 {
-	unsigned char val_raw;
+	unsigned int val_raw;
 	int rc;
 
 	if (val > chip->icl_max_ua) {
@@ -587,23 +574,42 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
 		return -EINVAL;
 	}
 	val_raw = val / chip->icl_step_ua;
-	if (chip->gen == SMB5) {
-		rc = smb_select_smb5_icl_mode(chip, val);
-		if (rc < 0)
-			return rc;
-	}
+	if (chip->gen != SMB5)
+		return regmap_write(chip->regmap,
+				    chip->base + USBIN_CURRENT_LIMIT_CFG, val_raw);
 
-	rc = regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
-			  val_raw);
-	if (rc < 0 || chip->gen != SMB5)
-		return rc;
+	/* Apply decreases before changing mode; source policy bounds increases. */
+	rc = regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG, val_raw);
+	if (rc)
+		goto stop_input;
+	/* Explicit high-current override, independent of bootloader/APSD state. */
+	rc = regmap_update_bits(chip->regmap, chip->base + USBIN_ICL_OPTIONS,
+				 CFG_USB3P0_SEL_BIT | USB51_MODE_BIT | USBIN_MODE_CHG_BIT,
+				 USBIN_MODE_CHG_BIT);
+	if (rc)
+		goto stop_input;
+	rc = regmap_update_bits(chip->regmap, chip->base + CMD_ICL_OVERRIDE,
+				 ICL_OVERRIDE_BIT, 0);
+	if (rc)
+		goto stop_input;
+	rc = regmap_update_bits(chip->regmap, chip->base + USBIN_LOAD_CFG,
+				 ICL_OVERRIDE_AFTER_APSD_BIT, ICL_OVERRIDE_AFTER_APSD_BIT);
+	if (rc)
+		goto stop_input;
+	rc = smb_rerun_aicl(chip);
+	if (!rc)
+		return 0;
 
-	return smb_rerun_aicl(chip);
+stop_input:
+	/* Do not restore a higher limit after the source's budget has fallen. */
+	regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG, 0);
+	smb_rerun_aicl(chip);
+	return rc;
 }
 
 /*
  * USB enumeration does not limit a separately advertised Type-C/PD supply.
- * Keep the first implementation at 5 V and at most the existing 500 mA cap.
+ * Keep input at 5 V and bound it by the advertised source and user ceiling.
  * Default-current Type-C still needs the USB gadget's enumeration budget.
  */
 static unsigned int smb_typec_budget(unsigned int usb_ua, unsigned int ceiling_ua,
@@ -628,7 +634,7 @@ static unsigned int smb_typec_budget(unsigned int usb_ua, unsigned int ceiling_u
 		return 0;
 	}
 
-	return min3(available, ceiling_ua, (unsigned int)SDP_CURRENT_UA);
+	return min(available, ceiling_ua);
 }
 
 /* charge_lock serializes source changes, gadget requests and user ceilings. */
@@ -1020,7 +1026,7 @@ static int smb_set_property(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
 		if (chip->typec_psy) {
-			if (val->intval < 0 || val->intval > SDP_CURRENT_UA)
+			if (val->intval < 0 || val->intval > chip->icl_max_ua)
 				return -EINVAL;
 			guard(mutex)(&chip->charge_lock);
 			if (!chip->policy_ready)
@@ -1167,7 +1173,7 @@ static const struct smb_init_register smb5_init_seq[] = {
 	  .val = 0 },
 	{ .addr = USBIN_LOAD_CFG,
 	  .mask = ICL_OVERRIDE_AFTER_APSD_BIT,
-	  .val = 0 },
+	  .val = ICL_OVERRIDE_AFTER_APSD_BIT },
 	/* Disable watchdog */
 	{ .addr = SNARL_BARK_BITE_WD_CFG, .mask = 0xff, .val = 0 },
 	{ .addr = WD_CFG,
@@ -1469,6 +1475,16 @@ static int smb_probe(struct platform_device *pdev)
 	chip->usb_in_i_scale = match_data->usb_in_i_scale;
 	if (chip->typec_psy && chip->gen != SMB5)
 		return -EINVAL;
+	if (chip->typec_psy &&
+	    device_property_present(chip->dev, "input-current-limit-microamp")) {
+		rc = device_property_read_u32(chip->dev, "input-current-limit-microamp",
+					      &chip->input_ceiling_ua);
+		if (rc)
+			return rc;
+		if (chip->input_ceiling_ua > chip->icl_max_ua)
+			return dev_err_probe(chip->dev, -EINVAL,
+					     "Initial input ceiling exceeds hardware range\n");
+	}
 
 	dev_info(chip->dev, "Generation %s\n", chip->gen == SMB2 ? "SMB2" : "SMB5");
 
