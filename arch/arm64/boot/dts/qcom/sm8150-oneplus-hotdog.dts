@@ -1009,7 +1009,7 @@
 &usb_1_dwc3 {
 	dr_mode = "otg";
 	usb-role-switch;
-	usb-psy-name = "pm8150b-charger";
+	usb-psy-name = "pm8150b-usb-budget";
 };
 
 &usb_1_dwc3_hs {
@@ -1134,6 +1134,7 @@
 
 &pm8150b_charger {
 	monitored-battery = <&battery>;
+	power-supplies = <&pm8150b_typec>;
 	status = "okay";
 };
 
