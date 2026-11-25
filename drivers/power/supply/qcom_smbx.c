@@ -149,7 +149,7 @@ enum smb_generation {
 #define USBIN_CONT_AICL_THRESHOLD_CFG			0x384
 #define USBIN_CONT_AICL_THRESHOLD_CFG_MASK		GENMASK(5, 0)
 
-#define ICL_STATUS(smb)					(SMB_REG_OFFSET(smb) + 0x07)
+#define ICL_STATUS(smb)					(smb->gen == SMB2 ? 0x607 : 0x108)
 #define INPUT_CURRENT_LIMIT_MASK			GENMASK(7, 0)
 
 #define POWER_PATH_STATUS(smb)				(SMB_REG_OFFSET(smb) + 0x0B)
@@ -243,12 +243,22 @@ struct smb_init_register {
  * @batt_info:		Battery data from DT
  * @initial_charge_enable: Charging enable state before hardware setup
  * @charge_lock: Serializes charging and input-suspend policy changes
+ * @gen: Charger hardware generation
+ * @icl_max_ua: Maximum programmable input current
+ * @icl_step_ua: Input current register step
+ * @usb_in_i_scale: Input current ADC scale correction
  * @status_change_work: Worker to handle plug/unplug events
  * @cable_irq:		USB plugin IRQ
  * @wakeup_enabled:	If the cable IRQ will cause a wakeup
  * @usb_in_i_chan:	USB_IN current measurement channel
  * @usb_in_v_chan:	USB_IN voltage measurement channel
  * @chg_psy:		Charger power supply instance
+ * @typec_psy: Optional Type-C source supply
+ * @usb_budget_ua: USB gadget enumeration current budget
+ * @input_ceiling_ua: User input current ceiling
+ * @applied_budget_ua: Last successfully programmed input budget
+ * @budget_valid: Whether the programmed budget cache is valid
+ * @policy_ready: Hardware and policy endpoints are initialized
  */
 struct smb_chip {
 	struct device *dev;
@@ -271,6 +281,12 @@ struct smb_chip {
 	struct iio_channel *usb_in_v_chan;
 
 	struct power_supply *chg_psy;
+	struct power_supply *typec_psy;
+	unsigned int usb_budget_ua;
+	unsigned int input_ceiling_ua;
+	unsigned int applied_budget_ua;
+	bool budget_valid;
+	bool policy_ready;
 };
 
 struct smb_match_data {
@@ -585,6 +601,164 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
 	return smb_rerun_aicl(chip);
 }
 
+/*
+ * USB enumeration does not limit a separately advertised Type-C/PD supply.
+ * Keep the first implementation at 5 V and at most the existing 500 mA cap.
+ * Default-current Type-C still needs the USB gadget's enumeration budget.
+ */
+static unsigned int smb_typec_budget(unsigned int usb_ua, unsigned int ceiling_ua,
+				    int online, int type, int voltage_uv, int current_ua)
+{
+	unsigned int available;
+
+	if (online <= 0 || voltage_uv != 5000000 || current_ua < 0)
+		return 0;
+
+	if (type == POWER_SUPPLY_USB_TYPE_C) {
+		if (current_ua >= 1500000)
+			available = current_ua;
+		else if (current_ua)
+			available = min(usb_ua, (unsigned int)current_ua);
+		else
+			/* TCPM may not know the default-current USB budget. */
+			available = usb_ua;
+	} else if (type == POWER_SUPPLY_USB_TYPE_PD) {
+		available = current_ua;
+	} else {
+		return 0;
+	}
+
+	return min3(available, ceiling_ua, (unsigned int)SDP_CURRENT_UA);
+}
+
+/* charge_lock serializes source changes, gadget requests and user ceilings. */
+static int smb_apply_typec_budget(struct smb_chip *chip)
+{
+	union power_supply_propval online, type, voltage, source_current, check;
+	unsigned int budget = 0;
+	int ret, rc;
+
+	lockdep_assert_held(&chip->charge_lock);
+	if (!chip->policy_ready)
+		return -EAGAIN;
+
+	ret = power_supply_get_property(chip->typec_psy, POWER_SUPPLY_PROP_ONLINE,
+					&online);
+	if (ret)
+		goto apply;
+	if (!online.intval) {
+		/* Do not reuse enumeration from a previous cable connection. */
+		chip->usb_budget_ua = 0;
+		goto apply;
+	}
+	ret = power_supply_get_property(chip->typec_psy, POWER_SUPPLY_PROP_USB_TYPE,
+					&type);
+	if (ret)
+		goto apply;
+	ret = power_supply_get_property(chip->typec_psy, POWER_SUPPLY_PROP_VOLTAGE_NOW,
+					&voltage);
+	if (ret)
+		goto apply;
+	ret = power_supply_get_property(chip->typec_psy, POWER_SUPPLY_PROP_CURRENT_NOW,
+					&source_current);
+	if (ret)
+		goto apply;
+	ret = power_supply_get_property(chip->typec_psy, POWER_SUPPLY_PROP_ONLINE,
+					&check);
+	if (ret)
+		goto apply;
+	if (check.intval != online.intval) {
+		chip->usb_budget_ua = 0;
+		goto apply;
+	}
+	budget = smb_typec_budget(chip->usb_budget_ua, chip->input_ceiling_ua,
+				 online.intval, type.intval, voltage.intval, source_current.intval);
+apply:
+	/* Unknown or unavailable source information must not retain a high budget. */
+	if (!chip->budget_valid || chip->applied_budget_ua != budget) {
+		rc = smb_set_current_limit(chip, budget);
+		if (rc) {
+			chip->budget_valid = false;
+			return rc;
+		}
+		chip->applied_budget_ua = budget;
+		chip->budget_valid = true;
+	}
+	return ret;
+}
+
+static void smb_external_power_changed(struct power_supply *psy)
+{
+	struct smb_chip *chip = power_supply_get_drvdata(psy);
+	int ret;
+
+	guard(mutex)(&chip->charge_lock);
+	if (!chip->typec_psy || !chip->policy_ready)
+		return;
+	ret = smb_apply_typec_budget(chip);
+	if (ret)
+		dev_err_ratelimited(chip->dev, "Type-C input budget update failed: %d\n", ret);
+}
+
+/* A control endpoint for DWC3, separate from the physical charger's ceiling. */
+static enum power_supply_property smb_budget_properties[] = {
+	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT,
+	POWER_SUPPLY_PROP_SCOPE,
+};
+
+static int smb_budget_get_property(struct power_supply *psy,
+				   enum power_supply_property psp,
+				   union power_supply_propval *val)
+{
+	struct smb_chip *chip = power_supply_get_drvdata(psy);
+
+	guard(mutex)(&chip->charge_lock);
+	if (psp == POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT)
+		val->intval = chip->usb_budget_ua;
+	else if (psp == POWER_SUPPLY_PROP_SCOPE)
+		val->intval = POWER_SUPPLY_SCOPE_DEVICE;
+	else
+		return -EINVAL;
+	return 0;
+}
+
+static int smb_budget_set_property(struct power_supply *psy,
+				   enum power_supply_property psp,
+				   const union power_supply_propval *val)
+{
+	struct smb_chip *chip = power_supply_get_drvdata(psy);
+
+	if (psp != POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT || val->intval < 0)
+		return -EINVAL;
+	guard(mutex)(&chip->charge_lock);
+	chip->usb_budget_ua = val->intval;
+	return smb_apply_typec_budget(chip);
+}
+
+static int smb_budget_is_writable(struct power_supply *psy,
+				 enum power_supply_property psp)
+{
+	return psp == POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT;
+}
+
+static const struct power_supply_desc smb_budget_desc = {
+	.name = "smb-usb-budget",
+	.type = POWER_SUPPLY_TYPE_UNKNOWN,
+	.properties = smb_budget_properties,
+	.num_properties = ARRAY_SIZE(smb_budget_properties),
+	.get_property = smb_budget_get_property,
+	.set_property = smb_budget_set_property,
+	.property_is_writeable = smb_budget_is_writable,
+};
+
+static void smb_stop_typec_policy(void *data)
+{
+	struct smb_chip *chip = data;
+
+	guard(mutex)(&chip->charge_lock);
+	chip->policy_ready = false;
+}
+
 static void smb_status_change_work(struct work_struct *work)
 {
 	unsigned int charger_type, current_ua;
@@ -593,6 +767,12 @@ static void smb_status_change_work(struct work_struct *work)
 	struct smb_chip *chip;
 
 	chip = container_of(work, struct smb_chip, status_change_work.work);
+
+	if (chip->typec_psy) {
+		smb_external_power_changed(chip->chg_psy);
+		power_supply_changed(chip->chg_psy);
+		return;
+	}
 
 	smb_get_prop_usb_online(chip, &usb_online);
 	if (!usb_online)
@@ -781,6 +961,12 @@ static int smb_get_property(struct power_supply *psy,
 		val->strval = chip->name;
 		return 0;
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+		if (chip->typec_psy) {
+			guard(mutex)(&chip->charge_lock);
+			val->intval = chip->input_ceiling_ua;
+			return 0;
+		}
+		fallthrough;
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
 		return smb_get_current_limit(chip, &val->intval);
 	case POWER_SUPPLY_PROP_CURRENT_NOW:
@@ -833,6 +1019,15 @@ static int smb_set_property(struct power_supply *psy,
 		return ret;
 	case POWER_SUPPLY_PROP_CURRENT_MAX:
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
+		if (chip->typec_psy) {
+			if (val->intval < 0 || val->intval > SDP_CURRENT_UA)
+				return -EINVAL;
+			guard(mutex)(&chip->charge_lock);
+			if (!chip->policy_ready)
+				return -EAGAIN;
+			chip->input_ceiling_ua = val->intval;
+			return smb_apply_typec_budget(chip);
+		}
 		return smb_set_current_limit(chip, val->intval);
 	default:
 		dev_err(chip->dev, "No setter for property: %d\n", psp);
@@ -919,6 +1114,7 @@ static const struct power_supply_desc smb_psy_desc = {
 	.get_property = smb_get_property,
 	.set_property = smb_set_property,
 	.property_is_writeable = smb_property_is_writable,
+	.external_power_changed = smb_external_power_changed,
 };
 
 /* Init sequence derived from vendor downstream driver */
@@ -1202,6 +1398,8 @@ static int smb_init_irq(struct smb_chip *chip, int *irq, const char *name,
 static int smb_probe(struct platform_device *pdev)
 {
 	struct power_supply_config supply_config = {};
+	struct power_supply_config budget_config = {};
+	struct power_supply *budget_psy;
 	struct power_supply_desc *desc;
 	struct smb_chip *chip;
 	unsigned int charge_enable;
@@ -1216,6 +1414,16 @@ static int smb_probe(struct platform_device *pdev)
 	chip->dev = &pdev->dev;
 	chip->name = pdev->name;
 	mutex_init(&chip->charge_lock);
+	chip->input_ceiling_ua = SDP_CURRENT_UA;
+	if (device_property_present(chip->dev, "power-supplies")) {
+		chip->typec_psy = devm_power_supply_get_by_reference(chip->dev,
+								 "power-supplies");
+		if (IS_ERR(chip->typec_psy))
+			return dev_err_probe(chip->dev, PTR_ERR(chip->typec_psy),
+					     "Couldn't get Type-C supply\n");
+		if (!chip->typec_psy)
+			return -EPROBE_DEFER;
+	}
 
 	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!chip->regmap)
@@ -1259,6 +1467,8 @@ static int smb_probe(struct platform_device *pdev)
 	chip->icl_max_ua = match_data->icl_max_ua;
 	chip->icl_step_ua = match_data->icl_step_ua;
 	chip->usb_in_i_scale = match_data->usb_in_i_scale;
+	if (chip->typec_psy && chip->gen != SMB5)
+		return -EINVAL;
 
 	dev_info(chip->dev, "Generation %s\n", chip->gen == SMB2 ? "SMB2" : "SMB5");
 
@@ -1361,7 +1571,7 @@ static int smb_probe(struct platform_device *pdev)
 			return dev_err_probe(chip->dev, rc,
 					     "Couldn't set fast charge current\n");
 
-		rc = smb_set_current_limit(chip, SDP_CURRENT_UA);
+		rc = smb_set_current_limit(chip, chip->typec_psy ? 0 : SDP_CURRENT_UA);
 		if (rc < 0)
 			return dev_err_probe(chip->dev, rc,
 					     "Couldn't set safe USB input current\n");
@@ -1444,11 +1654,37 @@ skip_float_voltage:
 					     "Couldn't enable USB input\n");
 
 		dev_info(chip->dev,
-			 "charge limits: float=%u uV fast=%u uA input=%u uA\n",
+			 "charge limits: float=%u uV fast=%u uA initial-input=%u uA\n",
 			 match_data->fv_min_uv +
 				float_voltage_sel * match_data->fv_step_uv,
 			 fast_charge_current_sel * match_data->fcc_step_ua,
-			 SDP_CURRENT_UA);
+			 chip->typec_psy ? 0 : SDP_CURRENT_UA);
+	}
+
+	if (chip->typec_psy) {
+		desc = devm_kmemdup(chip->dev, &smb_budget_desc,
+				    sizeof(smb_budget_desc), GFP_KERNEL);
+		if (!desc)
+			return -ENOMEM;
+		desc->name = devm_kasprintf(chip->dev, GFP_KERNEL, "%s-usb-budget",
+					   match_data->name);
+		if (!desc->name)
+			return -ENOMEM;
+		budget_config.drv_data = chip;
+		/* Disable policy callbacks before unregistering either endpoint. */
+		budget_psy = devm_power_supply_register(chip->dev, desc, &budget_config);
+		if (IS_ERR(budget_psy))
+			return dev_err_probe(chip->dev, PTR_ERR(budget_psy),
+					     "Couldn't register USB current budget\n");
+		rc = devm_add_action_or_reset(chip->dev, smb_stop_typec_policy, chip);
+		if (rc)
+			return rc;
+		mutex_lock(&chip->charge_lock);
+		chip->policy_ready = true;
+		rc = smb_apply_typec_budget(chip);
+		mutex_unlock(&chip->charge_lock);
+		if (rc)
+			dev_warn(chip->dev, "Initial Type-C budget unavailable: %d\n", rc);
 	}
 
 	/* Initialise charger state */
