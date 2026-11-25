@@ -42,6 +42,14 @@ properties:
 
   monitored-battery: true
 
+  power-supplies:
+    maxItems: 1
+    description:
+      Optional Type-C controller supply for SMB5 source-current policy.
+      The USB gadget uses the separate PMIC-name-usb-budget power supply
+      to report its enumeration budget. Source power remains available
+      independently of USB data on non-default Type-C or fixed PD supplies.
+
 required:
   - compatible
   - reg
