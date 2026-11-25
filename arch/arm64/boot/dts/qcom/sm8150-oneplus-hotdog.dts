@@ -1135,6 +1135,7 @@
 &pm8150b_charger {
 	monitored-battery = <&battery>;
 	power-supplies = <&pm8150b_typec>;
+	input-current-limit-microamp = <500000>;
 	status = "okay";
 };
 
